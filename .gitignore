@@ -1,0 +1,25 @@
+# SimpleFIN access file and any credentials: never commit
+.simplefin_access
+*.simplefin*
+.env
+*.key
+*token*
+*secret*
+
+# Personal financial data
+data.js
+balances.js
+rules.js
+*.csv
+*.ofx
+*.qfx
+
+# Logs
+*_log.txt
+*.log
+
+# Python / OS clutter
+__pycache__/
+*.pyc
+Thumbs.db
+desktop.ini
