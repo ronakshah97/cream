@@ -55,7 +55,7 @@ SimpleFIN Bridge costs $1.50 a month or $15 a year. You sign in to your banks on
 3. In Bridge, create a new app connection and copy the setup token.
 4. In this folder, run once: `python3 simplefin_pull.py --setup-token YOUR_TOKEN --days 365`
 5. Open `index.html`. To refresh later, run `python3 simplefin_pull.py` (one request; keep it to a few runs a day).
-6. Optional: schedule it daily with cron (Mac or Linux), for example `0 7 * * * cd /path/to/folder && python3 simplefin_pull.py`.
+6. Optional: on Windows, schedule it weekly (see "Weekly automatic pulls" below). On Mac or Linux, use cron, for example `0 7 * * 0 cd /path/to/folder && python3 simplefin_pull.py`.
 
 To cut off access at any time, delete the app connection in SimpleFIN Bridge and delete `.simplefin_access`.
 
@@ -64,6 +64,31 @@ To cut off access at any time, delete the app connection in SimpleFIN Bridge and
 - Categories come from the bank's own category column where there is one, and from keywords in the description otherwise. Edit the `CATS` list near the top of the first script in `index.html` to change keywords.
 - Transfers between your own accounts (card payments, savings transfers) are left out of income and spending.
 - If a card shows purchases as money coming in, press Flip next to that account.
+
+## Weekly automatic pulls (Windows)
+
+Once SimpleFIN is set up (Route 2, steps 1 to 4), Windows can fetch new transactions for you every week.
+
+**How it works.** `weekly_pull.bat` runs `py simplefin_pull.py` from this folder and appends the date, the script's output and its exit code to `pull_log.txt`. Each run fetches the last 45 days and merges them into `data.js` (repeats are counted once), and adds today's balances to `balances.js`. A weekly run is plenty: every pull overlaps the last one by more than a month, and banks only give SimpleFIN about 90 days of history anyway, so a missed week or two loses nothing.
+
+**Easiest setup.** Double-click `setup_autostart.bat` (see the next section). Among other things it checks for a scheduled task that runs `weekly_pull.bat`, and if there isn't one it adds **Financials weekly pull**: Sundays at 9 AM. It is set to run as soon as possible after a missed start, so if the PC was off or asleep on Sunday morning it runs at the next sign-in. It also runs on battery.
+
+**Setting it up by hand.** Open Command Prompt (not PowerShell, which handles the quotes differently) in this folder and run:
+
+```bat
+schtasks /Create /TN "Financials weekly pull" /SC WEEKLY /D SUN /ST 09:00 /TR "\"%CD%\weekly_pull.bat\""
+```
+
+`schtasks` can't set the "run after a missed start" option. To turn it on, open Task Scheduler, open the task's Properties, and on the Settings tab tick "Run task as soon as possible after a scheduled start is missed". (Or just use `setup_autostart.bat`, which sets it for you.)
+
+**Checking on it.**
+
+- See when it last ran and runs next: `schtasks /Query /TN "Financials weekly pull" /V /FO LIST`
+- Run it now: `schtasks /Run /TN "Financials weekly pull"`
+- Read what happened: open `pull_log.txt`. `Exit code: 0` means the pull worked. If it failed, the lines above it say why (for example SimpleFIN refusing the access, or no internet).
+- Stop the weekly pulls: `schtasks /Delete /TN "Financials weekly pull" /F`
+
+Keep it to a few pulls a day at most if you also run it by hand; SimpleFIN only refreshes about once a day.
 
 ## Running in the background at a friendly address
 
