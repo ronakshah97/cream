@@ -837,7 +837,7 @@ function renderSankey(shown,months,S,n){
   skFlows=C.sankeyFlows(inc,cats,prefs.stub,inv);
   $('sktext').value=C.sankeyText(skFlows);
   const pulled=skFlows.find(f=>f[0]=='Pulled from checking');
-  $('sknote').textContent=(want?mlong(want):'An average month over the months shown')+'. '+(pulled?pullNote(want,pulled[2],inc,cats,inv):'')+'Bills are housing, insurance, utilities, subscriptions, health and fees. Invested is money sent to investment accounts, and transfers between your own bank accounts show up in Kept.';
+  $('sknote').textContent=(want?mlong(want):'An average month over the months shown')+'. '+(pulled?pullNote(want,pulled[2],inc,cats,inv):'')+'Bills are housing, insurance, utilities, subscriptions, health and fees. Invested is money sent to investment accounts. Transfers between your own accounts, like card payments and moves to savings, are left out entirely, so they never add to Kept.';
   drawSankey(skFlows);
 }
 const PAL=['#4f7a96','#d9622b','#2f8f6b','#8a5cc2','#c98a12','#2b9fbf','#b8578a','#6b7a2b','#9c5b3e','#3d6bd9','#d4a017','#5e8c31'];
