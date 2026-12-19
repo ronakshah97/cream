@@ -7,8 +7,11 @@ Start it with open_dashboard.bat (double-click), or run:
 It listens on port 8765 of this computer only (127.0.0.1), so nothing outside this computer can reach it.
 Open it at http://cream:8765/ once the hosts-file line from setup_autostart.bat is in place,
 or at http://127.0.0.1:8765/ either way.
-It serves just index.html, balances.html, data.js, rules.js and balances.js. It never serves the SimpleFIN access
-file or any other file in this folder. Uses only the Python standard library.
+It serves just index.html, balances.html, data.js, rules.js, balances.js and lookups.js. It never serves the SimpleFIN
+access file, the anthropic.key file or any other file in this folder. Uses only the Python standard library.
+
+Optional web lookup: when anthropic.key (or ANTHROPIC_API_KEY) is set up, the page sends the merchant descriptions
+of transactions still in Other to /api/lookup, and a background thread looks them up with lookup_other.py.
 
     --no-browser   start (or check) the server without opening a browser tab; used at Windows login.
 """
@@ -17,6 +20,7 @@ import json
 import os
 import socket
 import sys
+import threading
 import urllib.request
 import webbrowser
 
@@ -24,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
 NAME = "cream"  # the friendly name; the hosts file maps it to 127.0.0.1
 FILES = {"/": "index.html", "/index.html": "index.html", "/data.js": "data.js", "/rules.js": "rules.js",
-         "/balances.html": "balances.html", "/balances.js": "balances.js"}
+         "/balances.html": "balances.html", "/balances.js": "balances.js", "/lookups.js": "lookups.js"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 HOSTS = ("127.0.0.1", "localhost", NAME)
 ALLOWED_HOSTS = {f"{h}:{PORT}" for h in HOSTS}
@@ -40,6 +44,59 @@ HEADER = ("// Category rules for the Money in, money out dashboard. Keep this fi
 # When the page first moves from 127.0.0.1 to cream, it parks a copy here (in memory only, never on disk)
 # and the page at the new address picks it up once.
 HANDOFF = {"data": None}
+
+# Web lookups for merchants still in Other (see lookup_other.py). One background thread works through the queue.
+LOOKUP = {"queue": [], "running": False, "done": 0, "error": None}
+LOOKUP_LOCK = threading.Lock()
+
+
+def lookup_worker():
+    import lookup_other
+    while True:
+        with LOOKUP_LOCK:
+            if not LOOKUP["queue"]:
+                LOOKUP["running"] = False
+                return
+            item = LOOKUP["queue"].pop(0)
+        errors = []
+        try:
+            LOOKUP["done"] += lookup_other.run([item], log=errors.append)
+        except Exception as e:  # never let a lookup problem take the server down
+            errors.append(str(e))
+        if errors:
+            print(errors[0])
+            with LOOKUP_LOCK:
+                LOOKUP["error"], LOOKUP["queue"], LOOKUP["running"] = errors[0][:300], [], False
+            return
+
+
+def lookup_status():
+    import lookup_other
+    with LOOKUP_LOCK:
+        return {"on": bool(lookup_other.api_key()), "running": LOOKUP["running"], "pending": len(LOOKUP["queue"]),
+                "done": LOOKUP["done"], "error": LOOKUP["error"]}
+
+
+def queue_lookups(items):
+    import lookup_other
+    if not isinstance(items, list) or len(items) > 1000:
+        raise ValueError("items must be a list")
+    if not lookup_other.api_key():
+        return
+    have = lookup_other.load()
+    with LOOKUP_LOCK:
+        queued = {i["k"] for i in LOOKUP["queue"]}
+        for it in items:
+            if not (isinstance(it, dict) and isinstance(it.get("k"), str) and isinstance(it.get("desc"), str)):
+                raise ValueError("each item needs text k and desc")
+            k = it["k"].strip()[:80]
+            if k and k not in have and k not in queued:
+                LOOKUP["queue"].append({"k": k, "desc": it["desc"][:120]})
+                queued.add(k)
+        LOOKUP["error"] = None
+        if LOOKUP["queue"] and not LOOKUP["running"]:
+            LOOKUP["running"] = True
+            threading.Thread(target=lookup_worker, daemon=True).start()
 
 
 def name_works():
@@ -102,6 +159,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/api/ping":
             body = {"ok": True, "app": "financials", "name": NAME if name_works() else None}
             return self._send(200, json.dumps(body), "application/json")
+        if path == "/api/lookup":
+            return self._send(200, json.dumps(lookup_status()), "application/json")
         if path == "/api/handoff":
             data, HANDOFF["data"] = HANDOFF["data"], None  # hand it over once
             return self._send(200, json.dumps(data), "application/json")
@@ -119,9 +178,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         # Only the dashboard itself, opened from this server, may save.
         if (not self._host_ok() or self.headers.get("Origin") not in ALLOWED_ORIGINS
-                or self.path not in ("/api/rules", "/api/handoff")
+                or self.path not in ("/api/rules", "/api/handoff", "/api/lookup")
                 or not self.headers.get("Content-Type", "").startswith("application/json")):
             return self._send(403, "Forbidden")
+        if self.path == "/api/lookup":
+            try:
+                queue_lookups(self._json_body(MAX_BODY).get("items"))
+            except (ValueError, AttributeError, UnicodeDecodeError) as e:
+                return self._send(400, f"Bad lookup request: {e}")
+            return self._send(200, json.dumps(lookup_status()), "application/json")
         if self.path == "/api/handoff":
             try:
                 data = self._json_body(MAX_HANDOFF)

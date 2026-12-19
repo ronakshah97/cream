@@ -49,6 +49,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .chip{min-height:40px;padding:0 14px;border-radius:999px;font-size:14px}
 .chip[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.chip i.sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0}
+#trchips .chip[aria-pressed=false]{text-decoration:none;opacity:.6}
+#trchips .chip[aria-pressed=false] i.sw{background:transparent!important;box-shadow:inset 0 0 0 1.5px var(--soft)}
+#trtip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 11px;border-radius:8px;font-size:13px;line-height:1.45;display:none;font-variant-numeric:tabular-nums;z-index:5;min-width:150px}
+#trtip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+#trtip b{display:block;margin-bottom:2px}
+#trtip span{display:flex;justify-content:space-between;gap:14px}
 .small{font-size:13px;color:var(--soft)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:30px}
 .msg{padding:10px 14px;border-radius:10px;background:var(--panel);margin:10px 0;font-size:14px}
@@ -79,7 +86,7 @@ details li{margin-bottom:6px}
 details.txd{background:none;padding:0;margin:0;border-radius:0}
 details.txd>summary{list-style-position:outside;margin-left:20px}
 details.txd>summary h2{display:inline}
-#bal .plot{position:relative}
+.plot{position:relative}
 #b-chart text{font:12px Manrope,system-ui,sans-serif;fill:var(--soft)}
 #bal .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:8px;font-size:13px;white-space:nowrap;transform:translate(-50%,-110%);display:none;font-variant-numeric:tabular-nums}
 #bal td{vertical-align:middle}
@@ -123,6 +130,8 @@ details.txd>summary h2{display:inline}
 <script src="rules.js"></script>
 <!-- balances.js holds one balance snapshot per day, added by simplefin_pull.py. Optional. -->
 <script src="balances.js"></script>
+<!-- lookups.js holds merchants looked up on the web (optional, written by the server with lookup_other.py). If it isn't there, nothing breaks. -->
+<script src="lookups.js"></script>
 </head>
 <body>
 <main>
@@ -141,6 +150,7 @@ details.txd>summary h2{display:inline}
     <select id="range" aria-label="Months shown">
       <option value="6">Last 6 months</option>
       <option value="12" selected>Last 12 months</option>
+      <option value="ytd">Year to date</option>
       <option value="24">Last 24 months</option>
       <option value="0">All months</option>
     </select>
@@ -153,9 +163,11 @@ details.txd>summary h2{display:inline}
   <div class="figs" id="figs"></div>
 
   <section>
-    <h2>Each month</h2>
-    <div class="legend"><span><i style="background:var(--in)"></i>Income</span><span><i style="background:var(--out)"></i>Spending</span><span><i style="background:var(--hi)"></i>Kept (income minus spending)</span></div>
-    <svg class="chart" id="chart" role="img" aria-label="Monthly income and spending"></svg>
+    <h2>Spending by category, month by month</h2>
+    <p class="small" id="trnote"></p>
+    <div class="chips" id="trchips" aria-label="Categories on the chart"></div>
+    <div class="plot"><svg class="chart" id="chart" role="img" aria-label="Monthly spending per category"></svg><div class="tip" id="trtip"></div></div>
+    <p class="small">Income, spending and kept for each month:</p>
     <div class="scroll"><table id="months"></table></div>
   </section>
 
@@ -182,7 +194,6 @@ details.txd>summary h2{display:inline}
   <section class="two">
     <div>
       <h2>Where the money went</h2>
-      <div class="skbar"><select id="cmonth" aria-label="Month for categories"></select></div>
       <p class="small" id="catnote"></p>
       <div class="cats" id="cats"></div>
     </div>
@@ -197,6 +208,7 @@ details.txd>summary h2{display:inline}
   <section id="otherbox" hidden>
     <h2>Still in Other</h2>
     <p class="small">Your biggest uncategorized merchants. Pick a category and every transaction from that merchant moves with it.</p>
+    <p class="small" id="lookupnote" hidden></p>
     <div class="scroll"><table id="other"></table></div>
   </section>
 
@@ -216,6 +228,7 @@ details.txd>summary h2{display:inline}
       <select id="b-range" aria-label="Days shown">
         <option value="30">Last 30 days</option>
         <option value="90" selected>Last 90 days</option>
+        <option value="ytd">Year to date</option>
         <option value="0">All history</option>
       </select>
     </div>
@@ -239,7 +252,7 @@ details.txd>summary h2{display:inline}
   <section>
     <details class="txd" id="txbox">
     <summary><h2>Transactions</h2></summary>
-    <div class="bar"><input id="q" type="search" placeholder="Search description or category" aria-label="Search transactions"><select id="catf" aria-label="Category"></select><select id="tmonth" aria-label="Month"></select><label class="small">From <input id="dfrom" type="date"></label><label class="small">To <input id="dto" type="date"></label><button class="chip" id="dclear">Clear dates</button></div>
+    <div class="bar"><input id="q" type="search" placeholder="Search description or category" aria-label="Search transactions"><select id="catf" aria-label="Category"></select><select id="tmonth" aria-label="Month"></select><select id="tsort" aria-label="Sort transactions"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="spend">Most money out first</option><option value="in">Most money in first</option><option value="desc">Description A to Z</option><option value="cat">Category A to Z</option><option value="acct">Account A to Z</option></select><label class="small">From <input id="dfrom" type="date"></label><label class="small">To <input id="dto" type="date"></label><button class="chip" id="dclear">Clear dates</button></div>
     <table class="stack" id="tx"></table>
     <p class="small" id="txnote"></p>
     <nav class="chips" id="txpages" aria-label="Transaction pages"></nav>
@@ -445,7 +458,8 @@ function sankeyFlows(inc,cats,stub,inv){
   add('Interest','Income',inc['Interest']||0);add('Other income','Income',inc['Other income']||0);
   const totalIn=Object.values(inc).reduce((s,v)=>s+Math.max(0,v),0);
   const spend=Object.values(cats).reduce((s,v)=>s+(v>0?v:0),0);
-  if(spend+inv>totalIn)add('From savings','Income',spend+inv-totalIn);
+  // Spent more than came in: the gap was covered from the checking account, so show it flowing in.
+  if(spend+inv>totalIn)add('Pulled from checking','Income',spend+inv-totalIn);
   const list=Object.entries(cats).filter(([,v])=>v>=0.5).sort((a,b)=>b[1]-a[1]);
   for(const [c,v] of list)if(BILLS.has(c))add('Income',c,v);
   const everyday=list.filter(([c])=>!BILLS.has(c));
@@ -526,11 +540,14 @@ function allTx(){
   tx=tx.map(t=>Object.assign({},t,{k:txKey(t)}));
   tx=tx.map(t=>prefs.flip.includes(t.acct)?Object.assign({},t,{amt:-t.amt,cat:C.categorize(t.desc,-t.amt,'','')}):t);
   const rules=(prefs.rules||[]).slice().sort((a,b)=>b.m.length-a.m.length);
-  if(rules.length)tx=tx.map(t=>{const d=cleanDesc(t.desc),r=rules.find(r=>ruleHit(cleanDesc(r.m),d));return r&&r.c!=t.cat?Object.assign({},t,{cat:r.c}):t});
+  if(rules.length)tx=tx.map(t=>{const d=cleanDesc(t.desc),r=rules.find(r=>ruleHit(cleanDesc(r.m),d));return r?Object.assign({},t,{cat:r.c,ruled:1}):t});
   const so=prefs.sorts||{};
   if(Object.keys(so).length)tx=tx.map(t=>so[t.k]&&so[t.k]!=t.cat?Object.assign({},t,{cat:so[t.k]}):t);
   // A refund we couldn't place goes in the same category as the purchase it reverses (same card, same description).
   tx=tx.map(t=>{if(!t.refund||t.cat!='Other'||so[t.k])return t;const b=tx.find(x=>x.acct==t.acct&&x.amt<0&&x.desc==t.desc&&x.cat!='Other');return b?Object.assign({},t,{cat:b.cat}):t});
+  // Optional web lookups (lookups.js): a merchant still in Other takes the category found for it. Your rules and sorts win.
+  const L=window.FIN_LOOKUP&&typeof window.FIN_LOOKUP=='object'?window.FIN_LOOKUP:{};
+  tx=tx.map(t=>{if(t.cat!='Other'||t.ruled||so[t.k]||t.amt>0)return t;const e=L[lookKey(t.desc)];return e&&typeof e.c=='string'&&e.c&&e.c!='Other'?Object.assign({},t,{cat:e.c,looked:String(e.why||'web lookup')}):t});
   return {tx,usingSample};
 }
 function say(t){$('msg').textContent=t}
@@ -542,7 +559,9 @@ function render(){
   const dates=tx.map(t=>t.d).sort();
   const last=dates.length?dates[dates.length-1].slice(0,7):null;
   let months=last?C.monthsBetween(dates[0].slice(0,7),last):[];
-  if(+prefs.range)months=months.slice(-prefs.range);
+  // Year to date: the months of the latest year with data, January on.
+  if(prefs.range=='ytd')months=months.filter(m=>m.slice(0,4)==last.slice(0,4));
+  else if(+prefs.range)months=months.slice(-prefs.range);
   const S=C.summarize(shown,months);
   const rows=months.map(m=>({m,...S.by[m]}));
   const inc=rows.reduce((s,r)=>s+r.inc,0),out=rows.reduce((s,r)=>s+r.out,0),n=rows.length||1;
@@ -563,16 +582,16 @@ function render(){
 
   $('months').innerHTML='<thead><tr><th>Month</th><th class="n">Income</th><th class="n">Spending</th><th class="n">Kept</th></tr></thead><tbody>'+
     rows.slice().reverse().map(r=>'<tr><td>'+esc(mlong(r.m))+'</td><td class="n">'+money(r.inc)+'</td><td class="n">'+money(r.out)+'</td><td class="n'+(r.inc-r.out<0?' neg':'')+'">'+money(r.inc-r.out)+'</td></tr>').join('')+'</tbody>';
-  drawChart(rows);
+  drawTrends(shown,months);
   renderSankey(shown,months,S,n);
 
   const want=prefs.smonth&&months.includes(prefs.smonth)?prefs.smonth:'';
-  $('cmonth').innerHTML='<option value="">Average month</option>'+months.slice().reverse().map(m=>'<option value="'+m+'"'+(m==want?' selected':'')+'>'+esc(mlong(m))+'</option>').join('');
   const CS=want?C.summarize(shown,[want]):S,cn=want?1:n,cout=want?(CS.by[want]||{out:0}).out:out;
   const cats=Object.entries(CS.cats).filter(([,v])=>v>0.5).sort((a,b)=>b[1]-a[1]);
   const top=cats.length?cats[0][1]:1;
-  $('catnote').textContent=cats.length?(want?cats[0][0]+' was the biggest in '+mlong(want)+', at '+money(cats[0][1])+'.':cats[0][0]+' is the biggest, at '+money(cats[0][1]/n)+' a month. Monthly averages over the months shown.'):(want?'No spending in '+mlong(want)+'.':'');
+  $('catnote').textContent=(want?mlong(want):'Average month')+', following the month picked for Where each dollar goes. '+(cats.length?(want?cats[0][0]+' was the biggest, at '+money(cats[0][1])+'.':cats[0][0]+' is the biggest, at '+money(cats[0][1]/n)+' a month, averaged over the months shown.'):(want?'No spending in that month.':''));
   renderOther(shown,months);
+  renderLookup(tx);
   $('cats').innerHTML=cats.map(([c,v])=>'<div class="cat"><span>'+esc(c)+'</span><div class="track"><div class="fill" style="width:'+(v/top*100).toFixed(1)+'%"></div></div><span>'+money(v/cn)+' <em>'+(cout>0?Math.round(v/cout*100):0)+'%</em></span></div>').join('');
 
   $('acctchips').innerHTML=accounts.map((a,i)=>'<button class="chip" data-a="'+i+'" aria-pressed="'+!prefs.off.includes(a)+'">'+esc(a)+'</button>').join('');
@@ -593,14 +612,18 @@ function render(){
 // Month picker for transactions: fills From/To with the month's first and last day. Shows the month only while the dates are exactly that month.
 function monthEnd(m){const [y,mo]=m.split('-').map(Number);return m+'-'+String(new Date(y,mo,0).getDate()).padStart(2,'0')}
 function syncMonth(){const f=$('dfrom').value,t=$('dto').value,m=f.slice(0,7);$('tmonth').value=f&&f==m+'-01'&&t==monthEnd(m)&&[...$('tmonth').options].some(o=>o.value==m)?m:''}
+// Sort orders for the transactions list. Ties fall back to newest first. Choice kept in prefs.tsort.
+const byNew=(a,b)=>a.d<b.d?1:a.d>b.d?-1:0,txt=(f)=>(a,b)=>String(a[f]).localeCompare(String(b[f]),undefined,{sensitivity:'base'})||byNew(a,b);
+const TSORT={new:byNew,old:(a,b)=>-byNew(a,b),spend:(a,b)=>a.amt-b.amt||byNew(a,b),in:(a,b)=>b.amt-a.amt||byNew(a,b),desc:txt('desc'),cat:txt('cat'),acct:txt('acct')};
 function renderTx(shown,months){
+  if(!TSORT[prefs.tsort])prefs.tsort='new';$('tsort').value=prefs.tsort;
   const q=$('q').value.trim().toLowerCase(),cf=$('catf').value,df=$('dfrom').value,dt=$('dto').value,first=months[0]||'';
-  const list=shown.filter(t=>(df||dt?(!df||t.d>=df)&&(!dt||t.d<=dt):t.d.slice(0,7)>=first)&&(!cf||t.cat==cf)&&(!q||(t.desc+' '+t.cat+' '+t.acct).toLowerCase().includes(q))).sort((a,b)=>a.d<b.d?1:-1);
+  const list=shown.filter(t=>(df||dt?(!df||t.d>=df)&&(!dt||t.d<=dt):t.d.slice(0,7)>=first)&&(!cf||t.cat==cf)&&(!q||(t.desc+' '+t.cat+' '+t.acct).toLowerCase().includes(q))).sort(TSORT[prefs.tsort]||TSORT.new);
   const per=25,pages=Math.max(1,Math.ceil(list.length/per));
   if(txPage>pages)txPage=pages;if(txPage<1)txPage=1;
   const from=(txPage-1)*per;
   $('tx').innerHTML='<thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th class="n">Amount</th></tr></thead><tbody>'+
-    list.slice(from,from+per).map((t,j)=>'<tr><td>'+esc(t.d)+'</td><td>'+esc(t.desc)+'</td><td><select class="rc" data-i="'+(from+j)+'" aria-label="Category">'+catOptions(t.cat)+'</select></td><td>'+esc(t.acct)+'</td><td class="n">'+money(t.amt,2)+'</td></tr>').join('')+'</tbody>';
+    list.slice(from,from+per).map((t,j)=>'<tr><td>'+esc(t.d)+'</td><td>'+esc(t.desc)+'</td><td><select class="rc" data-i="'+(from+j)+'" aria-label="Category">'+catOptions(t.cat)+'</select>'+(t.looked?' <span class="small" title="Sorted by web lookup: '+esc(t.looked)+'">looked up</span>':'')+'</td><td>'+esc(t.acct)+'</td><td class="n">'+money(t.amt,2)+'</td></tr>').join('')+'</tbody>';
   const sum=list.reduce((s,t)=>s+t.amt,0);
   $('txnote').textContent=list.length+' transactions, adding up to '+money(sum,2)+(list.length>per?'. Showing '+(from+1)+' to '+Math.min(from+per,list.length)+'.':'.');
   let nums=[];for(let p=1;p<=pages;p++)if(p==1||p==pages||Math.abs(p-txPage)<=2)nums.push(p);
@@ -615,32 +638,95 @@ let lastList=[],otherKeys=[],otherGroups=[],txPage=1;
 // Dates for a merchant in Still in Other: all of them when there are up to 4, else the first and last.
 const sday=d=>new Date(d+'T12:00').toLocaleString('en-US',{month:'short',day:'numeric'});
 function otherDates(ds){ds=[...new Set(ds)].sort();return ds.length<=4?ds.map(sday).join(', '):sday(ds[0])+' to '+sday(ds[ds.length-1])}
+// Optional web lookup for merchants still in Other (see lookup_other.py). Off unless the server has an API key.
+const lookKey=d=>keyOf(d)||String(d).toLowerCase();
+let lookStat=null,lookAsked=new Set(),lookTimer=0;
+function lookupNote(n){
+  const e=$('lookupnote'),s=lookStat;let t='';
+  if(s&&s.on){t=s.error?'Web lookup for Other is on but stopped ('+s.error+'). It tries again next time the page opens.':s.running?'Web lookup for Other is on and working: looking up '+(s.pending+1)+' merchant'+(s.pending?'s':'')+' on the web. Results appear here as they come in.':'Web lookup for Other is on.';
+    t+=' '+(n?n+' transaction'+(n==1?' was':'s were')+' sorted by it (marked "looked up" in the transactions list; change any of them as usual).':'Nothing has been sorted by it yet.')}
+  else if(s)t='Web lookup for Other is off (no API key set up; see the README).'+(n?' '+n+' transaction'+(n==1?' still uses':'s still use')+' earlier lookup results, marked "looked up".':'');
+  else if(n)t=n+' transaction'+(n==1?' was':'s were')+' sorted by web lookup (marked "looked up" in the transactions list).';
+  e.textContent=t;e.hidden=!t;if(t)$('otherbox').hidden=false;
+}
+function reloadLookups(){const sc=document.createElement('script');sc.src='lookups.js?'+Date.now();sc.onload=()=>{sc.remove();render()};sc.onerror=()=>sc.remove();document.head.append(sc)}
+async function pollLookup(){
+  clearTimeout(lookTimer);
+  try{const was=lookStat&&lookStat.done;const r=await fetch('/api/lookup');if(!r.ok)return;lookStat=await r.json();
+    if(lookStat.done!==was&&was!=null)reloadLookups();else render();
+    if(lookStat.running)lookTimer=setTimeout(pollLookup,4000)}catch(e){}
+}
+function renderLookup(tx){
+  lookupNote(tx.filter(t=>t.looked).length);
+  if(!SERVER||!lookStat||!lookStat.on)return;
+  const L=window.FIN_LOOKUP||{},items=[];
+  for(const t of tx){if(t.cat!='Other'||t.amt>0||t.ruled)continue;const k=lookKey(t.desc);if(!k||L[k]||lookAsked.has(k))continue;lookAsked.add(k);items.push({k,desc:t.desc})}
+  if(!items.length)return;
+  // Only the merchant description text goes to the server for lookup: never amounts, dates or accounts.
+  fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}).then(r=>r.ok?r.json():null).then(j=>{if(j){lookStat=j;render();if(j.running){clearTimeout(lookTimer);lookTimer=setTimeout(pollLookup,4000)}}}).catch(()=>{});
+}
 function renderOther(shown,months){
   const first=months[0]||'',g={};
   for(const t of shown){if(t.cat!='Other'||t.d.slice(0,7)<first)continue;const k=keyOf(t.desc)||t.desc.toLowerCase();const e=g[k]||(g[k]={k,v:0,n:0,ex:t.desc,ks:[],ds:[]});e.v-=t.amt;e.n++;e.ks.push(t.k);e.ds.push(t.d)}
   const top=Object.values(g).sort((a,b)=>b.v-a.v).slice(0,15);otherKeys=top.map(e=>e.k);otherGroups=top;
-  $('otherbox').hidden=!top.length;
+  $('otherbox').hidden=!top.length;$('other').hidden=!top.length;
   $('other').innerHTML='<thead><tr><th>Merchant</th><th>Dates</th><th class="n">Total</th><th class="n">Times</th><th>Put in</th></tr></thead><tbody>'+top.map((e,i)=>'<tr><td title="'+esc(e.ex)+'">'+esc(e.ex)+'</td><td>'+esc(otherDates(e.ds))+'</td><td class="n">'+money(e.v)+'</td><td class="n">'+e.n+'</td><td><select data-o="'+i+'" aria-label="Category for '+esc(e.k)+'">'+catOptions('Other')+'</select></td></tr>').join('')+'</tbody>';
 }
 addEventListener('claude:export',e=>e.detail.setRows('#tx',lastList.map(t=>({Date:t.d,Description:t.desc,Category:t.cat,Account:t.acct,Amount:t.amt.toFixed(2)}))));
 
-function drawChart(rows){
-  const svg=$('chart'),W=svg.clientWidth||700,H=svg.clientHeight||320,pl=58,pr=10,pt=14,pb=30;
-  const max=Math.max(1,...rows.map(r=>Math.max(r.inc,r.out)));
+// Category trendlines: one line per category, spending per month. Picks are kept in prefs.tcats (null = biggest five).
+let trState=null;
+function drawTrends(shown,months){
+  const svg=$('chart'),W=svg.clientWidth||700,H=svg.clientHeight||320,pl=58,pr=112,pt=14,pb=30;
+  // Investing isn't spending, but it can be charted too (money sent to investment accounts that month).
+  const per=months.map(m=>{const o=C.summarize(shown,[m]);return Object.assign({},o.cats,o.by[m].inv>0.5?{Investing:o.by[m].inv}:{})});
+  const tot={};for(const c of per)for(const k in c)tot[k]=(tot[k]||0)+c[k];
+  const all=Object.keys(tot).filter(k=>tot[k]>0.5).sort((a,b)=>(a=='Investing')-(b=='Investing')||tot[b]-tot[a]);
+  const picked=Array.isArray(prefs.tcats)?prefs.tcats.filter(c=>all.includes(c)):all.filter(c=>c!='Investing').slice(0,5);
+  $('trchips').innerHTML=all.map((c,i)=>'<button class="chip" data-t="'+i+'" aria-pressed="'+picked.includes(c)+'"><i class="sw" style="background:'+nodeColor(c)+'"></i>'+esc(c)+'</button>').join('')+
+    (all.length?'<button class="chip" id="trtop">Biggest five</button><button class="chip" id="trnone">Clear</button>':'');
+  $('trchips').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.id=='trtop')prefs.tcats=null;else if(b.id=='trnone')prefs.tcats=[];
+    else{const c=all[b.dataset.t];prefs.tcats=picked.includes(c)?picked.filter(x=>x!=c):[...picked,c]}
+    save();render()};
+  const want=prefs.smonth&&months.includes(prefs.smonth)?prefs.smonth:'';
+  $('trnote').textContent=all.length?'Spending in each category per month, over the months shown. Tap a category to add or remove its line. Investing is there too, as money sent to investment accounts. '+(want?'The shaded month is the one picked for the flow chart below.':''):'';
+  const series=picked.map(c=>({c,col:nodeColor(c),v:per.map(p=>p[c]>0?p[c]:0)}));
+  const max=Math.max(1,...series.flatMap(x=>x.v));
   const step=Math.pow(10,Math.floor(Math.log10(max))),nice=Math.ceil(max/step)*step;
-  const y=v=>pt+(H-pt-pb)*(1-v/nice),bw=(W-pl-pr)/Math.max(rows.length,1),g=Math.max(2,bw*.12),w=(bw-g*3)/2;
+  const n=months.length,iw=W-pl-pr,x=i=>pl+(n<2?iw/2:iw*i/(n-1)),y=v=>pt+(H-pt-pb)*(1-v/nice);
   let s='';
   for(let i=0;i<=4;i++){const v=nice*i/4;s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)"/><text x="'+(pl-8)+'" y="'+(y(v)+4)+'" text-anchor="end" font-size="12" fill="var(--soft)">'+(v>=1000?'$'+(v/1000).toFixed(v%1000?1:0)+'k':'$'+v)+'</text>'}
-  const every=Math.ceil(rows.length/(W/56));
-  rows.forEach((r,i)=>{
-    const x=pl+i*bw+g;
-    s+='<rect x="'+x+'" y="'+y(r.inc)+'" width="'+w+'" height="'+(y(0)-y(r.inc))+'" rx="2" fill="var(--in)"><title>'+esc(mlong(r.m))+' income '+money(r.inc)+'</title></rect>';
-    s+='<rect x="'+(x+w+g)+'" y="'+y(r.out)+'" width="'+w+'" height="'+(y(0)-y(r.out))+'" rx="2" fill="var(--out)"><title>'+esc(mlong(r.m))+' spending '+money(r.out)+'</title></rect>';
-    const k=r.inc-r.out;if(k>0)s+='<rect x="'+x+'" y="'+(y(k)-2)+'" width="'+(w*2+g)+'" height="4" fill="var(--hi)"><title>Kept '+money(k)+'</title></rect>';
-    if(i%every==0)s+='<text x="'+(x+w+g/2)+'" y="'+(H-10)+'" text-anchor="middle" font-size="12" fill="var(--soft)">'+esc(mname(r.m))+'</text>';
-  });
+  const wi=months.indexOf(want),bw=n<2?iw:iw/(n-1);
+  if(wi>=0)s+='<rect x="'+Math.max(pl,x(wi)-bw/2)+'" y="'+pt+'" width="'+(Math.min(W-pr,x(wi)+bw/2)-Math.max(pl,x(wi)-bw/2))+'" height="'+(H-pt-pb)+'" fill="var(--hi)" fill-opacity=".22"/>';
+  const every=Math.ceil(n/Math.max(1,iw/56));
+  months.forEach((m,i)=>{if(i%every==0||i==n-1&&n<=every)s+='<text x="'+x(i)+'" y="'+(H-10)+'" text-anchor="middle" font-size="12" fill="var(--soft)">'+esc(i==0&&!/ /.test(mname(m))?mname(m)+' '+m.slice(0,4):mname(m))+'</text>'});
+  for(const sr of series){
+    s+='<path d="'+sr.v.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)).join('')+'" fill="none" stroke="'+sr.col+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    if(n<=18)s+=sr.v.map((v,i)=>'<circle cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="3" fill="'+sr.col+'" stroke="var(--bg)" stroke-width="1.5"/>').join('');
+  }
+  // Names at the line ends, nudged apart so they don't overlap.
+  const ends=series.map(sr=>({c:sr.c,col:sr.col,y:y(sr.v[n-1]||0)})).sort((a,b)=>a.y-b.y);
+  for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<15)ends[i].y=ends[i-1].y+15;
+  const over=ends.length?ends[ends.length-1].y-(H-pb):0;if(over>0)ends.forEach(e=>e.y-=over);
+  for(const e of ends)s+='<text x="'+(W-pr+8)+'" y="'+(e.y+4)+'" font-size="12" fill="var(--ink)"><tspan fill="'+e.col+'">●</tspan> '+esc(e.c.length>13?e.c.slice(0,12)+'…':e.c)+'</text>';
+  if(!series.length&&all.length)s+='<text x="'+(pl+iw/2)+'" y="'+(pt+(H-pt-pb)/2)+'" text-anchor="middle" font-size="14" fill="var(--soft)">Pick a category above to see its line.</text>';
+  s+='<line id="trx" x1="0" x2="0" y1="'+pt+'" y2="'+(H-pb)+'" stroke="var(--soft)" stroke-dasharray="3 3" visibility="hidden"/><rect id="trhit" x="'+pl+'" y="0" width="'+iw+'" height="'+H+'" fill="transparent"/>';
   svg.innerHTML=s;
+  trState={months,series,x,n,pl,iw};
 }
+{const svg=$('chart'),tip=$('trtip');
+ const hide=()=>{tip.style.display='none';const l=svg.querySelector('#trx');if(l)l.setAttribute('visibility','hidden')};
+ svg.addEventListener('pointermove',e=>{const S=trState;if(!S||!S.n||!S.series.length)return hide();
+   const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)*((svg.viewBox.baseVal&&svg.viewBox.baseVal.width)||r.width)/r.width;
+   const i=Math.max(0,Math.min(S.n-1,Math.round(S.n<2?0:(px-S.pl)/S.iw*(S.n-1))));
+   const l=svg.querySelector('#trx');l.setAttribute('x1',S.x(i));l.setAttribute('x2',S.x(i));l.setAttribute('visibility','visible');
+   const rows=S.series.map(sr=>[sr,sr.v[i]]).sort((a,b)=>b[1]-a[1]);
+   tip.innerHTML='<b>'+esc(mlong(S.months[i]))+'</b>'+rows.map(([sr,v])=>'<span><span><i style="background:'+sr.col+'"></i>'+esc(sr.c)+'</span>'+money(v)+'</span>').join('');
+   tip.style.display='block';
+   const left=S.x(i)*r.width/(svg.viewBox.baseVal&&svg.viewBox.baseVal.width||r.width),tw=tip.offsetWidth;
+   tip.style.left=Math.max(0,Math.min(r.width-tw,left+(left+14+tw>r.width?-tw-14:14)))+'px';tip.style.top='10px'});
+ svg.addEventListener('pointerleave',hide);}
 const ALLCATS=['Pay','Interest','Other income','Transfers','Investing','Housing','Insurance','Utilities','Groceries','Dining','Transport','Travel','Subscriptions','Health','Fitness','Shopping','Entertainment','Home','Personal','Education','Gifts','Services','Fees','Other'];
 function catOptions(cur){const l=(ALLCATS.includes(cur)?ALLCATS:[cur,...ALLCATS]).slice().sort((a,b)=>a.localeCompare(b));return l.map(c=>'<option'+(c==cur?' selected':'')+'>'+esc(c)+'</option>').join('')}
 function cleanDesc(d){return String(d||'').toLowerCase().replace(/[*#]/g,' ').replace(/[^a-z& .'-]+/g,' ').replace(/\s+/g,' ').trim()}
@@ -724,6 +810,14 @@ if(SERVER&&prefs.rulesDirty)serverSave();
 const STUB={stubFed:'fed',stubState:'state',stubFica:'fica',stubK:'k401',stubMatch:'match',stubBen:'ben'};
 for(const [id,k] of Object.entries(STUB)){const e=$(id);if(prefs.stub&&prefs.stub[k])e.value=prefs.stub[k];e.oninput=()=>{prefs.stub=prefs.stub||{};prefs.stub[k]=parseFloat(e.value)||0;save();render()}}
 let skFlows=[];
+// Explains the Pulled from checking amount: overspending plus what was sent to investments that month.
+function pullNote(want,pulled,inc,cats,inv){
+  const tin=Object.values(inc).reduce((s,v)=>s+Math.max(0,v),0),sp=Object.values(cats).reduce((s,v)=>s+(v>0?v:0),0),over=sp-tin,iv=Math.max(0,inv||0);
+  const lead=want?'':'In an average month, ';
+  if(over>0.5&&iv>0.5)return lead+(want?'You':'you')+' spent '+money(over)+' more than came in (the -'+money(over)+' Kept in the month table above) and also sent '+money(iv)+' to investments, so '+money(pulled)+' was pulled from checking to cover both. ';
+  if(over>0.5)return lead+(want?'You':'you')+' spent '+money(pulled)+' more than came in, so that much was pulled from checking. ';
+  return lead+(want?'Spending':'spending')+' was covered by income, but sending '+money(iv)+' to investments took '+money(pulled)+' more than was left, so that came from checking. ';
+}
 function renderSankey(shown,months,S,n){
   const sel=$('smonth'),want=prefs.smonth&&months.includes(prefs.smonth)?prefs.smonth:'';
   sel.innerHTML='<option value="">Average month</option>'+months.slice().reverse().map(m=>'<option value="'+m+'"'+(m==want?' selected':'')+'>'+esc(mlong(m))+'</option>').join('');
@@ -732,12 +826,13 @@ function renderSankey(shown,months,S,n){
   else{inc={};cats={};inv=S.inv/n;for(const k in S.inc)inc[k]=S.inc[k]/n;for(const k in S.cats)cats[k]=S.cats[k]/n}
   skFlows=C.sankeyFlows(inc,cats,prefs.stub,inv);
   $('sktext').value=C.sankeyText(skFlows);
-  $('sknote').textContent=(want?mlong(want):'An average month over the months shown')+'. Bills are housing, insurance, utilities, subscriptions, health and fees. Invested is money sent to investment accounts, and transfers between your own bank accounts show up in Kept.';
+  const pulled=skFlows.find(f=>f[0]=='Pulled from checking');
+  $('sknote').textContent=(want?mlong(want):'An average month over the months shown')+'. '+(pulled?pullNote(want,pulled[2],inc,cats,inv):'')+'Bills are housing, insurance, utilities, subscriptions, health and fees. Invested is money sent to investment accounts, and transfers between your own bank accounts show up in Kept.';
   drawSankey(skFlows);
 }
 const PAL=['#4f7a96','#d9622b','#2f8f6b','#8a5cc2','#c98a12','#2b9fbf','#b8578a','#6b7a2b','#9c5b3e','#3d6bd9','#d4a017','#5e8c31'];
 // Every category and flow step keeps the same colour in every month and view.
-const NODECOL={Income:'var(--soft)',Kept:'#ffd84a','From savings':'var(--bad)',
+const NODECOL={Income:'var(--soft)',Kept:'#ffd84a','Pulled from checking':'var(--bad)','From savings':'var(--bad)',
   Pay:'#4f7a96','Gross pay':'#4f7a96',Interest:'#5aa3c7','Other income':'#6f8fa6','Employer match':'#3d8f9f',
   'Federal tax':'#7d6b8f','State tax':'#9a86ad','Social Security and Medicare':'#8f7f6b','401k':'#2f8f6b','Medical, dental, life':'#b07a8f',
   'Everyday spending':'#8b96a3',Invested:'#2f8f6b',
@@ -774,7 +869,6 @@ function drawSankey(flows){
   svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.style.width=W+'px';svg.style.height=H+'px';svg.innerHTML=s;
 }
 $('smonth').onchange=()=>{prefs.smonth=$('smonth').value;save();render()};
-$('cmonth').onchange=()=>{prefs.smonth=$('cmonth').value;save();render()};
 $('skcopy').onclick=()=>{const t=$('sktext');
   navigator.clipboard.writeText(t.value).then(()=>{$('skmsg').textContent='Copied. Paste it into SankeyMATIC\'s Inputs box.'})
   .catch(()=>{t.hidden=false;t.select();$('skmsg').textContent='Copy the text below, then paste it into SankeyMATIC.'})};
@@ -802,12 +896,13 @@ $('range').onchange=()=>{save();render()};
 let clearArmed=false;
 $('clear').onclick=()=>{if(!clearArmed){clearArmed=true;$('clear').textContent='Tap again to clear';setTimeout(()=>{clearArmed=false;$('clear').textContent='Clear my data'},4000);return}
   mine=[];prefs={range:$('range').value,off:[],flip:[],sorts:prefs.sorts||{},stub:prefs.stub||{},smonth:'',rules:prefs.rules||[],rulesDirty:prefs.rulesDirty};store.set('fin.tx.v1',mine);save();clearArmed=false;$('clear').textContent='Clear my data';say('Your CSV data is cleared from this browser.');render()};
-$('q').oninput=()=>{txPage=1;render()};$('catf').onchange=()=>{txPage=1;render()};
+$('q').oninput=()=>{txPage=1;render()};$('tsort').onchange=()=>{prefs.tsort=$('tsort').value;txPage=1;save();render()};$('catf').onchange=()=>{txPage=1;render()};
 $('dfrom').onchange=$('dto').onchange=()=>{txPage=1;render()};
 $('tmonth').onchange=()=>{const m=$('tmonth').value;$('dfrom').value=m?m+'-01':'';$('dto').value=m?monthEnd(m):'';txPage=1;render()};
 $('dclear').onclick=()=>{$('dfrom').value='';$('dto').value='';txPage=1;render()};
 $('txpages').onclick=e=>{const b=e.target.closest('[data-p]');if(!b||b.disabled)return;txPage=+b.dataset.p;render();$('tx').scrollIntoView({block:'start'})};
 render();
+if(SERVER)pollLookup();
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
@@ -864,19 +959,29 @@ function series(a) {
 }
 for (const a of accts.values()) { a.s = series(a); a.byDay = new Map(a.s.map(p => [p.day, p])); }
 
-// Totals only cover days every account (with history) has a value for, so nothing is half counted.
+// Totals start on the earliest day any account has history. Before an account's own history
+// begins (SimpleFIN gives some banks only ~90 days), its earliest known balance is held flat.
 function totalSeries(filter) {
   const list = [...accts.values()].filter(a => a.s.length && filter(a));
   if (!list.length) return [];
-  const start = list.map(a => a.s[0].day).sort().pop();
-  const end = list.map(a => a.s[a.s.length - 1].day).sort().shift();
+  const start = list.map(a => a.s[0].day).sort()[0];
+  // Run to the latest day any account has. An account whose history stops earlier (a closed
+  // card, say) keeps its last balance from then on, so it can't cut the totals short.
+  const end = list.map(a => a.s[a.s.length - 1].day).sort().pop();
   const out = [];
   for (let d = dayStart(start); ymd(d) <= end; d += DAY) {
     const day = ymd(d); let b = 0, real = true;
-    for (const a of list) { const p = a.byDay.get(day); b += p.b; real = real && p.real; }
+    for (const a of list) { const p = a.byDay.get(day) || (day < a.s[0].day ? a.s[0] : a.s[a.s.length - 1]); b += p.b; real = real && a.byDay.has(day) && p.real; }
     out.push({day, b: Math.round(b * 100) / 100, real});
   }
   return out;
+}
+// Accounts whose history starts after the first day in view, for the note under the chart.
+function heldNote(pts) {
+  if (!pts.length) return '';
+  const f = sel.value === 'cash' ? a => a.cash : sel.value === 'owed' ? a => !a.cash : () => true;
+  const late = [...accts.values()].filter(a => a.s.length && f(a) && dayStart(a.s[0].day) - dayStart(pts[0].day) > 7 * DAY).sort((x, y) => x.s[0].day < y.s[0].day ? -1 : 1);
+  return late.length ? ' Some accounts have no history that far back, so each is held at its earliest known balance until its history starts: ' + late.map(a => a.name + ' (from ' + nice(a.s[0].day).replace(/, \d{4}$/, '') + ')').join(', ') + '.' : '';
 }
 const TOT = {nw: totalSeries(() => true), cash: totalSeries(a => a.cash), owed: totalSeries(a => !a.cash)};
 TOT.owed = TOT.owed.map(p => ({...p, b: -p.b}));
@@ -910,7 +1015,7 @@ if (saved.series && [...sel.options].some(o => o.value === saved.series)) sel.va
 if (saved.range != null && [...$('range').options].some(o => o.value === saved.range)) $('range').value = saved.range;
 const pickSeries = () => TOT[sel.value] || (accts.get(sel.value) || {}).s || [];
 const label = () => sel.options[sel.selectedIndex].text;
-function clip(s, range) { if (!+range || !s.length) return s; const from = ymd(dayStart(s[s.length - 1].day) - (+range - 1) * DAY); return s.filter(p => p.day >= from); }
+function clip(s, range) { if (range === 'ytd' && s.length) { const y = s[s.length - 1].day.slice(0, 4) + '-01-01'; return s.filter(p => p.day >= y); } if (!+range || !s.length) return s; const from = ymd(dayStart(s[s.length - 1].day) - (+range - 1) * DAY); return s.filter(p => p.day >= from); }
 
 // ---- chart ----
 const svg = $('chart'), tip = $('tip');
@@ -948,7 +1053,7 @@ function draw() {
   svg.setAttribute('aria-label', `${label()} from ${nice(pts[0].day)} (${money(pts[0].b)}) to ${nice(lp.day)} (${money(lp.b)})`);
   const real = pts.filter(p => p.real).length;
   $('note').textContent = `${label()}. Dots are days with a known balance from a pull (${real} in view); the rest is worked back from those balances through the transactions in data.js, so it is an estimate.` +
-    (TOT[sel.value] ? ' Totals start on the first day every account has history.' : '');
+    (TOT[sel.value] ? heldNote(pts) : '');
 }
 
 // ---- accounts table ----

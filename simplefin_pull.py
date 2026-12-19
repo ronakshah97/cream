@@ -80,14 +80,47 @@ def load_existing():
         return {"accounts": []}
 
 
+STATEMENT_DAY_TOLERANCE = 4  # same as import_statements.py
+
+
+def _day(t):
+    return int((t.get("transacted_at") or t.get("posted") or 0) // 86400)
+
+
 def merge(old, new):
     accts = {a["id"]: a for a in old.get("accounts", []) if "id" in a}
     for a in new.get("accounts", []):
         cur = accts.setdefault(a["id"], {k: v for k, v in a.items() if k != "transactions"})
         cur.update({k: v for k, v in a.items() if k != "transactions"})
         txs = {t["id"]: t for t in cur.get("transactions", [])}
+        # Rows added by import_statements.py have ids starting "CSV-". When SimpleFIN
+        # brings one of them, fill that row in with SimpleFIN's details but keep its id
+        # (so one-off sorts in rules.js still apply) and remember SimpleFIN's id in sf_id.
+        by_sf = {t["sf_id"]: t for t in txs.values() if t.get("sf_id")}
         for t in a.get("transactions", []):
-            txs[t["id"]] = t
+            if t["id"] in txs:
+                txs[t["id"]] = t
+                continue
+            row = by_sf.get(t["id"])
+            if row is None:
+                amt = round(float(t.get("amount") or 0), 2)
+                best = None
+                for r in txs.values():
+                    if not r["id"].startswith("CSV-") or r.get("sf_id"):
+                        continue
+                    if round(float(r.get("amount") or 0), 2) != amt:
+                        continue
+                    gap = abs(_day(r) - _day(t))
+                    if gap <= STATEMENT_DAY_TOLERANCE and (best is None or gap < best[0]):
+                        best = (gap, r)
+                row = best and best[1]
+            if row is not None:
+                keep = row["id"]
+                row.clear()
+                row.update(t, id=keep, sf_id=t["id"])
+                by_sf[t["id"]] = row
+            else:
+                txs[t["id"]] = t
         cur["transactions"] = sorted(txs.values(), key=lambda t: t.get("posted", 0))
     return {"accounts": list(accts.values()), "updated": int(time.time())}
 

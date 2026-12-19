@@ -6,7 +6,9 @@ Everything runs on your own computer. `index.html` opens straight from the folde
 
 - `index.html`: the dashboard. Shows sample data until you add your own.
 - `simplefin_pull.py`: optional. Pulls read-only transactions from SimpleFIN Bridge into `data.js`. Python 3, standard library only.
+- `import_statements.py`: optional. Adds older history from bank and card CSV exports into `data.js`, skipping anything already there (see "Adding older history").
 - `serve_dashboard.py` and the `.bat` files: optional. Run the dashboard in the background at http://cream:8765/ (see the last section).
+- `lookup_other.py`: optional. Looks up merchants still in Other on the web and sorts the clear ones (see "Optional: web lookup for Other").
 - `balances.html`: account balances page.
 - Your data files (`data.js`, `balances.js`, `rules.js`, `.simplefin_access` and logs) are created as you use it and are not in the repo. See "Files the dashboard creates" below.
 
@@ -30,10 +32,13 @@ These appear in the folder as you use it. They hold personal information, so the
 | `data.js` | `simplefin_pull.py`, every run | Your accounts and transactions. |
 | `balances.js` | `simplefin_pull.py`, every run | One balance snapshot per day. |
 | `rules.js` | The dashboard, when you click Save rules (or automatically when it runs through the server) | Your category rules and one-off transaction sorts. |
+| `lookups.js` | The dashboard server, when web lookup is on (or a one-time pass by Claude) | Merchants looked up on the web and the category found for each. |
+| `anthropic.key` | You, if you turn on web lookup | Your Anthropic API key. Never commit or share it. |
+| `backups/` | `import_statements.py`, before each import | A copy of `data.js` from just before the import. |
 | `pull_log.txt` | `weekly_pull.bat` (the scheduled weekly pull) | Output of each scheduled pull. |
 | `server_log.txt` | `serve_dashboard.py` when running hidden | Server problems, if any. |
 
-Back up `rules.js` somewhere private if you want to keep your rules when moving to a new computer. The rest can be rebuilt by running the pull again.
+Back up `rules.js` and `data.js` somewhere private if you want to keep them when moving to a new computer. SimpleFIN only gives about 90 days, so history older than that (from statement imports or earlier pulls) can't be rebuilt by pulling again.
 
 ## Route 1: CSV downloads (free, nothing to sign up for)
 
@@ -59,11 +64,49 @@ SimpleFIN Bridge costs $1.50 a month or $15 a year. You sign in to your banks on
 
 To cut off access at any time, delete the app connection in SimpleFIN Bridge and delete `.simplefin_access`.
 
+## Adding older history from statement CSVs
+
+SimpleFIN only reaches back about 90 days. To add a longer history, download CSVs from each bank and run, in this folder:
+
+```
+py import_statements.py --since 2026-01-01 "C:\Users\you\Downloads\data\file1.csv" "C:\Users\you\Downloads\data\file2.csv"
+```
+
+- It reads Capital One 360, Capital One card and Chase card exports (Chase files must keep the account digits in the name, like `Chase1234_Activity...CSV`), plus a simple `Account, Transaction Date, Posted Date, Description, Amount` CSV.
+- Rows go to the account whose name ends in the same last four digits. For an account SimpleFIN doesn't have (a closed card, say), add `--new-account-name "Venture" --org "Capital One"`.
+- A row is skipped when that account already has a transaction with the same amount within 4 days. Running the same file again adds nothing. Add `--dry-run` to preview.
+- `data.js` is copied to `backups/` first.
+- Weekly pulls know about imported rows: when SimpleFIN brings the same transaction, it fills in the imported row instead of adding a second copy, and one-off sorts on that row are kept.
+
 ## Tuning
 
 - Categories come from the bank's own category column where there is one, and from keywords in the description otherwise. Edit the `CATS` list near the top of the first script in `index.html` to change keywords.
 - Transfers between your own accounts (card payments, savings transfers) are left out of income and spending.
 - If a card shows purchases as money coming in, press Flip next to that account.
+
+## Optional: web lookup for Other
+
+An extra sorting step you can turn on. Merchants the rules can't place end up in Other. With web lookup on, the dashboard server asks Claude (Anthropic's API, with web search) what kind of business each one is, and sorts it only when the answer is clear. Anything unclear stays in Other for you. It covers every transaction in Other, including ones you add later from CSV imports, and each merchant is looked up only once.
+
+**Without it** nothing changes: the page works exactly as before and no lookups happen. It only runs through the server (http://cream:8765/), not when `index.html` is opened straight from the folder.
+
+**What is sent.** Only the merchant description text (for example `SQ *EXAMPLE CAFE ANYTOWN`). Never amounts, dates, account names or anything else.
+
+**Cost.** Anthropic bills per use: roughly 3 to 8 cents per merchant (web searches plus model time). The first run over a year of history is a few dollars; after that, only new merchants are looked up. You can set a monthly spend limit in the Anthropic Console.
+
+**Turning it on.**
+
+1. Make an account at console.anthropic.com, add a payment method (and a spend limit if you like), and create an API key under API keys.
+2. In this folder, create a text file named `anthropic.key` and paste the key into it, alone on one line. In Notepad, choose "Save as type: All files" so it isn't saved as `anthropic.key.txt`. (Or set an `ANTHROPIC_API_KEY` environment variable instead.)
+3. Restart the server: double-click `stop_dashboard.bat`, then `open_dashboard.bat`.
+
+`anthropic.key` is listed in `.gitignore`, so it never goes into the repo, and the server never serves it. Keep it private: anyone with the key can spend on your account.
+
+**On the page.** The "Still in Other" section says whether web lookup is on, off, or working on some merchants right now, and how many transactions it sorted. Those transactions say "looked up" next to their category in the transactions list (hover for what the business is). Change any of them the usual way: your rules and one-off sorts always win over a lookup.
+
+**Checking or redoing.** Run `py lookup_other.py --list` to see every merchant looked up and what it got. `lookups.js` is plain text: delete an entry (or the whole file) to have it looked up again next time the page opens.
+
+**Turning it off.** Delete `anthropic.key` and restart the server. Results already in `lookups.js` stay in use; delete that file too to drop them.
 
 ## Weekly automatic pulls (Windows)
 

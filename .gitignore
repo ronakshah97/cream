@@ -2,6 +2,7 @@
 .simplefin_access
 *.simplefin*
 .env
+anthropic.key
 *.key
 *token*
 *secret*
@@ -10,9 +11,13 @@
 data.js
 balances.js
 rules.js
+lookups.js
 *.csv
 *.ofx
 *.qfx
+*.pdf
+backups/
+imports/
 
 # Logs
 *_log.txt
