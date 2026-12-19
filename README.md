@@ -95,7 +95,7 @@ Two services work. Set up either one, or both:
 | Service | What it is | Cost | Key file |
 | --- | --- | --- | --- |
 | Triqai (triqai.com) | A transaction enrichment API built for bank descriptions | Free plan: 100 lookups a month | `triqai.key` |
-| Claude (Anthropic API) | Claude searches the web for each merchant and judges the results | Roughly 3 to 8 cents per merchant | `anthropic.key` |
+| Claude (Anthropic API) | Claude searches the web for each merchant and judges the results | Roughly 10 cents per merchant | `anthropic.key` |
 
 With both, Triqai goes first, and Claude takes the merchants Triqai wasn't sure about.
 
@@ -121,7 +121,7 @@ Both key files are listed in `.gitignore`, so they never go into the repo, and t
 py compare_lookups.py
 ```
 
-It looks up about 40 merchants with every service you have a key for: 20 you sorted yourself (the answer key), 10 from Claude's one-time pass, and 10 still in Other. It writes `compare_report.html` (open it in your browser) with each service's right, wrong and unsure counts and every answer side by side, plus `compare_report.csv`. It doesn't change your sorts or `lookups.js`, and running it again reuses earlier answers instead of looking them up again. It uses about 40 of Triqai's 100 free monthly lookups and about $2 to $3 of Claude. Use `--limit 20` for fewer. Run it before opening the dashboard with the new key, so the dashboard's own lookups don't use up Triqai's free lookups first.
+It looks up about 40 merchants with every service you have a key for: 20 you sorted yourself (the answer key), 10 from Claude's one-time pass, and 10 still in Other. It writes `compare_report.html` (open it in your browser) with each service's right, wrong and unsure counts and every answer side by side, plus `compare_report.csv`. It doesn't change your sorts or `lookups.js`, and running it again reuses earlier answers instead of looking them up again. It uses about 40 of Triqai's 100 free monthly lookups and about $4 of Claude. Use `--limit 20` for fewer. Run it before opening the dashboard with the new key, so the dashboard's own lookups don't use up Triqai's free lookups first.
 
 **Checking or redoing.** Run `py lookup_other.py --list` to see every merchant looked up, what it got, and which service found it. `lookups.js` is plain text: delete an entry (or the whole file) to have it looked up again next time the page opens.
 
