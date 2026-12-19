@@ -124,14 +124,14 @@ details.txd>summary h2{display:inline}
   }
 })();
 </script>
-<!-- Optional: data.js is written by simplefin_pull.py next to this file. If it isn't there, nothing breaks. -->
-<script src="data.js"></script>
+<!-- Optional: data.js is written by scripts/simplefin_pull.py into the data folder. If it isn't there, nothing breaks. -->
+<script src="data/data.js"></script>
 <!-- rules.js holds your category rules. The page reads them from this file every time it opens; nothing is stored in the page or the browser. -->
-<script src="rules.js"></script>
+<script src="data/rules.js"></script>
 <!-- balances.js holds one balance snapshot per day, added by simplefin_pull.py. Optional. -->
-<script src="balances.js"></script>
+<script src="data/balances.js"></script>
 <!-- lookups.js holds merchants looked up on the web (optional, written by the server with lookup_other.py). If it isn't there, nothing breaks. -->
-<script src="lookups.js"></script>
+<script src="data/lookups.js"></script>
 </head>
 <body>
 <main>
@@ -274,7 +274,7 @@ details.txd>summary h2{display:inline}
       <li>Transfers between your own accounts, like paying a credit card from checking, are left out of both, so nothing counts twice.</li>
       <li>Categories come from the bank's own column where the file has one (Chase and Capital One cards), and from the description otherwise.</li>
       <li>The same transaction loaded twice, from overlapping files, is counted once.</li>
-      <li>What you load is kept in this browser only, so it's still here next time you open the file. Your category rules live in rules.js next to the page, so a new copy of index.html keeps them.</li>
+      <li>What you load is kept in this browser only, so it's still here next time you open the file. Your category rules live in data/rules.js, so a new copy of index.html keeps them.</li>
     </ul>
   </details>
 </main>
@@ -650,7 +650,7 @@ function lookupNote(n){
   else if(n)t=n+' transaction'+(n==1?' was':'s were')+' sorted by web lookup (marked "looked up" in the transactions list).';
   e.textContent=t;e.hidden=!t;if(t)$('otherbox').hidden=false;
 }
-function reloadLookups(){const sc=document.createElement('script');sc.src='lookups.js?'+Date.now();sc.onload=()=>{sc.remove();render()};sc.onerror=()=>sc.remove();document.head.append(sc)}
+function reloadLookups(){const sc=document.createElement('script');sc.src='data/lookups.js?'+Date.now();sc.onload=()=>{sc.remove();render()};sc.onerror=()=>sc.remove();document.head.append(sc)}
 async function pollLookup(){
   clearTimeout(lookTimer);
   try{const was=lookStat&&lookStat.done;const r=await fetch('/api/lookup');if(!r.ok)return;lookStat=await r.json();
@@ -776,11 +776,11 @@ async function serverSave(){
   try{const r=await fetch('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rules:list,sorts:prefs.sorts||{}})});
     if(!r.ok)throw new Error(await r.text());
     prefs.rulesDirty=false;save();renderRules();$('rulemsg').textContent='Saved '+list.length+' rules to rules.js.';
-  }catch(e){$('rulemsg').textContent='Could not save to rules.js. Is the dashboard server running? Double-click open_dashboard.bat to start it. Your changes are kept in this browser until it saves. ('+(e&&e.message||e)+')'}
+  }catch(e){$('rulemsg').textContent='Could not save to rules.js. Is the dashboard server running? Double-click open_dashboard.bat in the windows folder to start it. Your changes are kept in this browser until it saves. ('+(e&&e.message||e)+')'}
 }
 if(!SERVER&&window.showSaveFilePicker&&window.indexedDB)idb('readonly',s=>s.get('rulesHandle')).then(h=>{if(h){ruleHandle=h;renderRules()}}).catch(()=>{});
 function ruleList(){return (prefs.rules||[]).slice().sort((a,b)=>a.m<b.m?-1:1)}
-function ruleFileText(list){return '// Category rules for the Money in, money out dashboard. Keep this file next to index.html.\n// Each rule: if a description contains every word in m, its category becomes c.\nwindow.FIN_RULES = '+JSON.stringify(list,null,1)+';\n// Transactions you sorted one at a time, without a rule: {transaction id: category}.\nwindow.FIN_SORTS = '+JSON.stringify(prefs.sorts||{},null,1)+';\n'}
+function ruleFileText(list){return '// Category rules for the Money in, money out dashboard. Keep this file in the data folder.\n// Each rule: if a description contains every word in m, its category becomes c.\nwindow.FIN_RULES = '+JSON.stringify(list,null,1)+';\n// Transactions you sorted one at a time, without a rule: {transaction id: category}.\nwindow.FIN_SORTS = '+JSON.stringify(prefs.sorts||{},null,1)+';\n'}
 async function writeRuleFile(h,list){const w=await h.createWritable();await w.write(ruleFileText(list));await w.close();prefs.rulesDirty=false;save();renderRules()}
 async function autoSaveRules(){
   if(SERVER)return serverSave();
@@ -799,11 +799,11 @@ async function saveRules(){
   if(window.showSaveFilePicker){
     try{const h=await showSaveFilePicker({suggestedName:'rules.js',types:[{description:'Rules file',accept:{'text/javascript':['.js']}}]});
       await writeRuleFile(h,list);ruleHandle=h;if(window.indexedDB)idb('readwrite',s=>s.put(h,'rulesHandle')).catch(()=>{});
-      $('rulemsg').textContent='Saved '+list.length+' rules. From now on, rule changes save to this file automatically. Make sure it is the rules.js next to index.html.';return}
+      $('rulemsg').textContent='Saved '+list.length+' rules. From now on, rule changes save to this file automatically. Make sure it is the rules.js in the data folder.';return}
     catch(e){if(e&&e.name=='AbortError')return}
   }
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/javascript'}));a.download='rules.js';document.body.append(a);a.click();a.remove();
-  $('rulemsg').textContent='Downloaded rules.js with '+list.length+' rules. Move it into the dashboard folder, next to index.html, and reload. Your changes stay in this browser until the page sees them in rules.js.';
+  $('rulemsg').textContent='Downloaded rules.js with '+list.length+' rules. Move it into the data folder and reload. Your changes stay in this browser until the page sees them in rules.js.';
 }
 $('rulesave').onclick=saveRules;$('rulesave2').onclick=saveRules;
 renderRules();
@@ -988,7 +988,7 @@ const TOT = {nw: totalSeries(() => true), cash: totalSeries(a => a.cash), owed: 
 TOT.owed = TOT.owed.map(p => ({...p, b: -p.b}));
 
 const $ = id => document.getElementById('b-' + id);
-if (!accts.size) { $('msg').textContent = 'No account data yet. Run simplefin_pull.py in this folder, then reload this page.'; return; }
+if (!accts.size) { $('msg').textContent = 'No account data yet. Run scripts/simplefin_pull.py, then reload this page.'; return; }
 
 // ---- headline figures ----
 const nowNW = [...accts.values()].reduce((s, a) => s + (a.balance || 0), 0);

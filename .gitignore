@@ -8,7 +8,10 @@ triqai.key
 *token*
 *secret*
 
+/keys/
+
 # Personal financial data
+/data/
 data.js
 balances.js
 rules.js
@@ -23,6 +26,7 @@ backups/
 imports/
 
 # Logs
+/logs/
 *_log.txt
 *.log
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Serve the dashboard on this computer only, and save category rules straight to rules.js.
+"""Serve the dashboard on this computer only, and save category rules straight to data/rules.js.
 
-Start it with open_dashboard.bat (double-click), or run:
-    py serve_dashboard.py
+Start it with windows\\open_dashboard.bat (double-click), or run:
+    py scripts\\serve_dashboard.py
 
 It listens on port 8765 of this computer only (127.0.0.1), so nothing outside this computer can reach it.
-Open it at http://cream:8765/ once the hosts-file line from setup_autostart.bat is in place,
+Open it at http://cream:8765/ once the hosts-file line from windows\\setup_autostart.bat is in place,
 or at http://127.0.0.1:8765/ either way.
-It serves just index.html, balances.html, data.js, rules.js, balances.js and lookups.js. It never serves the SimpleFIN
-access file, the triqai.key or anthropic.key files or any other file in this folder. Uses only the Python standard library.
+It serves just index.html, balances.html and, from data/, data.js, rules.js, balances.js and lookups.js. It never serves the SimpleFIN
+access file, the triqai.key or anthropic.key files or any other file here. Uses only the Python standard library.
 
 Optional web lookup: when triqai.key or anthropic.key is set up, the page sends the merchant descriptions
 of transactions still in Other to /api/lookup, and a background thread looks them up with lookup_other.py.
@@ -24,20 +24,20 @@ import threading
 import urllib.request
 import webbrowser
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the dashboard folder, one up from scripts
 PORT = 8765
 NAME = "cream"  # the friendly name; the hosts file maps it to 127.0.0.1
-FILES = {"/": "index.html", "/index.html": "index.html", "/data.js": "data.js", "/rules.js": "rules.js",
-         "/balances.html": "balances.html", "/balances.js": "balances.js", "/lookups.js": "lookups.js"}
+FILES = {"/": "index.html", "/index.html": "index.html", "/data/data.js": "data/data.js", "/data/rules.js": "data/rules.js",
+         "/balances.html": "balances.html", "/data/balances.js": "data/balances.js", "/data/lookups.js": "data/lookups.js"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 HOSTS = ("127.0.0.1", "localhost", NAME)
 ALLOWED_HOSTS = {f"{h}:{PORT}" for h in HOSTS}
 ALLOWED_ORIGINS = {f"http://{h}:{PORT}" for h in HOSTS}
 MAX_BODY = 2 * 1024 * 1024
 MAX_HANDOFF = 20 * 1024 * 1024
-LOG = os.path.join(HERE, "server_log.txt")
+LOG = os.path.join(ROOT, "logs", "server_log.txt")
 
-HEADER = ("// Category rules for the Money in, money out dashboard. Keep this file next to index.html.\n"
+HEADER = ("// Category rules for the Money in, money out dashboard. Keep this file in the data folder.\n"
           "// Each rule: if a description contains every word in m, its category becomes c.\n")
 
 # Browser-saved settings (account flips, CSV transactions, and so on) belong to the address they were saved at.
@@ -170,7 +170,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not name:
             return self._send(404, "Not found")
         try:
-            with open(os.path.join(HERE, name), "rb") as f:
+            with open(os.path.join(ROOT, name), "rb") as f:
                 body = f.read()
         except FileNotFoundError:
             # A missing data.js, rules.js or balances.js is fine: the page works without them.
@@ -203,7 +203,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             rules, sorts = clean(self._json_body(MAX_BODY))
         except (ValueError, UnicodeDecodeError) as e:
             return self._send(400, f"Bad rules: {e}")
-        target = os.path.join(HERE, "rules.js")
+        target = os.path.join(ROOT, "data", "rules.js")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
         tmp = target + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
             f.write(rules_text(rules, sorts))
@@ -236,7 +237,8 @@ def already_running():
 
 
 def main():
-    if sys.stdout is None:  # started hidden (pythonw): there is no window, so note problems in server_log.txt
+    if sys.stdout is None:  # started hidden (pythonw): there is no window, so note problems in logs/server_log.txt
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
         sys.stdout = sys.stderr = open(LOG, "a", encoding="utf-8", buffering=1)
     no_browser = "--no-browser" in sys.argv
     if already_running():

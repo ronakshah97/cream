@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""Pull read-only transactions from SimpleFIN Bridge into data.js for the dashboard.
+"""Pull read-only transactions from SimpleFIN Bridge into data/data.js for the dashboard.
 
-Uses only the Python standard library. Run it on your own computer, in the same
-folder as index.html.
+Uses only the Python standard library. Run it on your own computer, from the
+folder that holds index.html.
 
 First time (claims your one-time setup token and saves the access URL locally):
-    python3 simplefin_pull.py --setup-token PASTE_TOKEN_HERE --days 365
+    python3 scripts/simplefin_pull.py --setup-token PASTE_TOKEN_HERE --days 365
 
 After that (fetches the last 45 days and merges them into data.js):
-    python3 simplefin_pull.py
+    python3 scripts/simplefin_pull.py
 
 SimpleFIN asks apps to make 24 requests a day or fewer, and recommends that each
 request cover 45 days or fewer. --days 365 makes 10 requests; the default makes 2.
 Most banks only give SimpleFIN about 90 days of history, so asking for more may
 not return anything older.
 
-The access URL is saved to .simplefin_access in this folder, readable only by
-you. Anyone who has that URL can read your transactions, so keep it private and
+The access URL is saved to keys/.simplefin_access, readable only by you. Anyone who has that URL can read your transactions, so keep it private and
 never commit it anywhere. To cut off access, delete the app connection in
 SimpleFIN Bridge (and this file).
 """
@@ -30,10 +29,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ACCESS_FILE = os.path.join(HERE, ".simplefin_access")
-DATA_FILE = os.path.join(HERE, "data.js")
-BAL_FILE = os.path.join(HERE, "balances.js")  # one balance snapshot per day, never overwritten
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the dashboard folder, one up from scripts
+ACCESS_FILE = os.path.join(ROOT, "keys", ".simplefin_access")
+DATA_FILE = os.path.join(ROOT, "data", "data.js")
+BAL_FILE = os.path.join(ROOT, "data", "balances.js")  # one balance snapshot per day, never overwritten
 WINDOW_DAYS = 45  # SimpleFIN recommends 45 days or fewer per request
 UA = {"User-Agent": "simplefin-pull/1.2 (personal dashboard)"}
 
@@ -52,10 +51,11 @@ def claim(setup_token):
                      "SimpleFIN says that can mean the token was seen by someone else, so in SimpleFIN Bridge\n"
                      "delete that app connection, create a new one, and run this again with the new token.")
         raise
+    os.makedirs(os.path.dirname(ACCESS_FILE), exist_ok=True)
     fd = os.open(ACCESS_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(access_url)
-    print("Saved your access URL to .simplefin_access (only you can read it).")
+    print("Saved your access URL to keys/.simplefin_access (only you can read it).")
     return access_url
 
 
@@ -206,12 +206,13 @@ def main():
         if end > start_all:
             time.sleep(1)
 
+    os.makedirs(os.path.dirname(DATA_FILE), exist_ok=True)
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         f.write("window.FIN_DATA = " + json.dumps(data, indent=1) + ";\n")
     n = sum(len(a.get("transactions", [])) for a in data["accounts"])
-    print(f"Wrote data.js: {len(data['accounts'])} accounts, {n} transactions. Reload index.html.")
+    print(f"Wrote data/data.js: {len(data['accounts'])} accounts, {n} transactions. Reload index.html.")
     days = record_snapshot(data)
-    print(f"Saved today's balances to balances.js ({days} days of snapshots).")
+    print(f"Saved today's balances to data/balances.js ({days} days of snapshots).")
 
 
 if __name__ == "__main__":

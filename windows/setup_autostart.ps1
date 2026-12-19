@@ -4,9 +4,12 @@
 #  3. Adds "127.0.0.1  cream" to the Windows hosts file (asks for admin once) so
 #     http://cream:8765 works in any browser on this computer. Nothing else can reach it.
 #  4. Starts the server now and checks that it answers.
-#  5. Checks that the weekly SimpleFIN pull is scheduled, and schedules it (Sundays 9 AM) if not.
+#  5. Checks that the weekly SimpleFIN pull is scheduled, schedules it (Sundays 9 AM) if not, and
+#     points it at windows\weekly_pull.bat if it runs an older copy.
 $ErrorActionPreference = 'Stop'
-$dir = $PSScriptRoot
+$dir = Split-Path $PSScriptRoot -Parent  # the dashboard folder, one up from windows
+$server = Join-Path $dir 'scripts\serve_dashboard.py'
+$pullBat = Join-Path $PSScriptRoot 'weekly_pull.bat'
 $name = 'cream'
 $port = 8765
 
@@ -28,7 +31,7 @@ $lnkPath = Join-Path $startup 'Financial dashboard server.lnk'
 $ws = New-Object -ComObject WScript.Shell
 $lnk = $ws.CreateShortcut($lnkPath)
 $lnk.TargetPath = $pyw
-$lnk.Arguments = '"' + (Join-Path $dir 'serve_dashboard.py') + '" --no-browser'
+$lnk.Arguments = '"' + $server + '" --no-browser'
 $lnk.WorkingDirectory = $dir
 $lnk.WindowStyle = 7
 $lnk.Description = 'Runs the spending dashboard in the background (no window).'
@@ -51,7 +54,7 @@ else {
 }
 
 Step 'Starting the server now'
-Start-Process -FilePath $pyw -ArgumentList ('"' + (Join-Path $dir 'serve_dashboard.py') + '"'), '--no-browser' -WorkingDirectory $dir
+Start-Process -FilePath $pyw -ArgumentList ('"' + $server + '"'), '--no-browser' -WorkingDirectory $dir
 $ok = $null
 foreach ($i in 1..10) {
   Start-Sleep -Milliseconds 500
@@ -60,21 +63,29 @@ foreach ($i in 1..10) {
 if ($ok -and $ok.ok) {
   if ($ok.name) { Write-Host "Running. Open http://${name}:$port/ and bookmark it." -ForegroundColor Green }
   else { Write-Host "Running at http://127.0.0.1:$port/ (the cream name is not set up yet)." -ForegroundColor Green }
-} else { Write-Host 'The server did not answer. See server_log.txt in this folder.' -ForegroundColor Red }
+} else { Write-Host 'The server did not answer. See logs\server_log.txt.' -ForegroundColor Red }
 
 Step 'Checking the weekly SimpleFIN pull'
 $tasks = Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { ($_.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -match 'weekly_pull' }
 if ($tasks) {
   foreach ($t in $tasks) {
+    # If the dashboard folder or its layout moved, point the task at the current weekly_pull.bat.
+    if (-not (($t.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -match [regex]::Escape($pullBat))) {
+      $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/c "' + $pullBat + '"') -WorkingDirectory $dir
+      try {
+        Set-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Action $action -ErrorAction Stop | Out-Null
+        Write-Host "Updated '$($t.TaskName)' to run $pullBat"
+      } catch { Write-Host "Could not update '$($t.TaskName)': $($_.Exception.Message)" -ForegroundColor Red; continue }
+    }
     $info = $t | Get-ScheduledTaskInfo
     Write-Host "Scheduled: '$($t.TaskName)'  next run $($info.NextRunTime)  last run $($info.LastRunTime)  last result $($info.LastTaskResult)" -ForegroundColor Green
   }
 } else {
-  $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/c "' + (Join-Path $dir 'weekly_pull.bat') + '"') -WorkingDirectory $dir
+  $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/c "' + $pullBat + '"') -WorkingDirectory $dir
   $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 9am
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
   try {
-    Register-ScheduledTask -TaskName 'Financials weekly pull' -Action $action -Trigger $trigger -Settings $settings -Description 'Runs weekly_pull.bat (SimpleFIN pull into data.js).' | Out-Null
+    Register-ScheduledTask -TaskName 'Financials weekly pull' -Action $action -Trigger $trigger -Settings $settings -Description 'Runs weekly_pull.bat (SimpleFIN pull into data\data.js).' | Out-Null
     $info = Get-ScheduledTaskInfo -TaskName 'Financials weekly pull'
     Write-Host "It was not scheduled. Added 'Financials weekly pull': Sundays 9 AM (or at next sign-in if the PC was off). Next run $($info.NextRunTime)" -ForegroundColor Green
   } catch { Write-Host "Could not schedule the weekly pull: $($_.Exception.Message)" -ForegroundColor Red }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compare the web lookup services side by side on merchants whose category you already know.
 
-    py compare_lookups.py              # about 40 merchants, every service you have a key for
-    py compare_lookups.py --limit 20   # fewer lookups (Triqai's free plan is 100 a month)
+    py scripts\\compare_lookups.py              # about 40 merchants, every service you have a key for
+    py scripts\\compare_lookups.py --limit 20   # fewer lookups (Triqai's free plan is 100 a month)
 
 It picks merchants from three places:
   yours   merchants you sorted yourself (rules and one-off sorts in rules.js): the real answer key
@@ -10,7 +10,7 @@ It picks merchants from three places:
   open    merchants still in Other, where nobody knows the answer yet: shows how many each service sorts
 
 Each merchant's description text goes to every service set up (triqai.key, anthropic.key), exactly as the
-dashboard would send it, and nothing else. Results go to compare_report.html (open it in a browser) and
+dashboard would send it, and nothing else. Results go to data/compare_report.html (open it in a browser) and
 compare_report.csv. It does not change lookups.js or rules.js. Running it again reuses earlier answers
 saved in compare_cache.json, so nothing is looked up or charged twice. Uses only the Python standard library.
 """
@@ -25,8 +25,9 @@ import time
 
 import lookup_other as lo
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HERE, "compare_cache.json")
+ROOT = lo.ROOT
+DATA = os.path.join(ROOT, "data")
+CACHE = os.path.join(DATA, "compare_cache.json")
 STOP = set("ppd ccd web id pos ach debit credit purchase card payment pmt co inc llc the sq tst sp pp dd ext des indn "
            "orig recurring authorized on with".split())
 
@@ -51,7 +52,7 @@ def rule_hit(m, cd):
 
 def js_value(path, name):
     try:
-        with open(os.path.join(HERE, path), encoding="utf-8") as f:
+        with open(os.path.join(DATA, path), encoding="utf-8") as f:
             text = f.read()
     except FileNotFoundError:
         return None
@@ -107,6 +108,9 @@ def pick(limit):
 
 
 def main():
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__)
+        return 0
     limit = 40
     if "--limit" in sys.argv:
         limit = int(sys.argv[sys.argv.index("--limit") + 1])
@@ -121,7 +125,7 @@ def main():
     # a service without a key is never called, but its saved answers still go in the report
     saved = [n for n in ("Triqai", "Claude") if n not in active and any(n + "|" + it["desc"] in cache for it in items)]
     if not active and not saved:
-        print("No lookup service is set up yet. Put a key in triqai.key and/or anthropic.key (see the README), then run this again.")
+        print("No lookup service is set up yet. Put a key in keys/triqai.key and/or keys/anthropic.key (see the README), then run this again.")
         return 1
     print(f"Comparing {', '.join(active + [n + ' (saved answers)' for n in saved])} on {len(items)} merchants...")
     for i, it in enumerate(items, 1):
@@ -160,7 +164,7 @@ def main():
                         f"{r2} agree, {s2 - r2} differ, {b - s2} unsorted (of {b})", f"{s3} sorted (of {c})"))
         print(f"\n{n}:\n  your sorts:  {summary[-1][1]}\n  Claude pass: {summary[-1][2]}\n  still Other: {summary[-1][3]}")
 
-    with open(os.path.join(HERE, "compare_report.csv"), "w", newline="", encoding="utf-8") as f:
+    with open(os.path.join(DATA, "compare_report.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["Merchant", "Known answer", "From"] + [x for n in names for x in (n, n + " says")])
         for it in items:
@@ -188,9 +192,9 @@ td,th{{border-bottom:1px solid #e3e7ec;padding:6px 10px;text-align:left;vertical
 What matters most: few wrong answers on your own sorts, then how many it sorts.</p>
 <table><tr><th>Service</th><th>On merchants you sorted yourself</th><th>Against Claude's one-time pass</th><th>On merchants still in Other</th></tr>{head}</table>
 <table><tr><th>Merchant</th><th>Known answer</th>{''.join(f'<th>{e(n)}</th>' for n in names)}</tr>{rows}</table></body></html>"""
-    with open(os.path.join(HERE, "compare_report.html"), "w", encoding="utf-8") as f:
+    with open(os.path.join(DATA, "compare_report.html"), "w", encoding="utf-8") as f:
         f.write(page)
-    print("\nWrote compare_report.html and compare_report.csv.")
+    print("\nWrote compare_report.html and compare_report.csv in the data folder.")
     return 0
 
 

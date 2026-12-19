@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Import bank and card statement CSVs into data.js without duplicating transactions.
 
-Uses only the Python standard library. Run it in the same folder as data.js:
+Uses only the Python standard library. Run it from the folder that holds index.html:
 
-    python import_statements.py "C:\\Users\\you\\Downloads\\data\\some_export.csv" [more files...]
+    python scripts\\import_statements.py "C:\\Users\\you\\Downloads\\data\\some_export.csv" [more files...]
 
 Add --dry-run to see what would be added without changing anything.
 
@@ -26,7 +26,7 @@ transaction matching at most one row. Running the same file twice adds nothing.
 Imported rows get ids starting with "CSV-". simplefin_pull.py knows about them: when a
 later pull brings the same transaction, it fills in that row instead of adding a copy.
 
-Before writing, data.js is copied to backups/data.js.before-import-<time>.
+Before writing, data/data.js is copied to data/backups/data.js.before-import-<time>.
 """
 import argparse
 import calendar
@@ -40,9 +40,9 @@ import shutil
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = os.path.join(HERE, "data.js")
-BACKUP_DIR = os.path.join(HERE, "backups")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the dashboard folder, one up from scripts
+DATA_FILE = os.path.join(ROOT, "data", "data.js")
+BACKUP_DIR = os.path.join(ROOT, "data", "backups")
 DAY_TOLERANCE = 4  # card and bank dates can differ by a few days from SimpleFIN's
 
 
@@ -193,7 +193,7 @@ def main():
     ap.add_argument("--since", help="skip rows dated before this day (YYYY-MM-DD)")
     ap.add_argument("--new-account-name", help="name for an account data.js doesn't have yet, e.g. \"Venture\". It is added with a $0.00 balance as of today, as for a closed, paid-off card")
     ap.add_argument("--org", help="bank name for a new account, e.g. \"Capital One\"")
-    ap.add_argument("--data", default=DATA_FILE, help="data.js to update (default: the one next to this script)")
+    ap.add_argument("--data", default=DATA_FILE, help="data.js to update (default: data/data.js)")
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, change nothing")
     args = ap.parse_args()
 
@@ -219,7 +219,7 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("window.FIN_DATA = " + json.dumps(data, indent=1) + ";\n")
     os.replace(tmp, args.data)
-    print("Wrote %s (backup: %s). Reload the dashboard." % (os.path.basename(args.data), os.path.relpath(backup, HERE)))
+    print("Wrote %s (backup: %s). Reload the dashboard." % (os.path.basename(args.data), os.path.relpath(backup, ROOT)))
 
 
 if __name__ == "__main__":

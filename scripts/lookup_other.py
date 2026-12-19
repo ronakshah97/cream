@@ -13,16 +13,16 @@ text is sent (Triqai also gets the country code in FIN_TRIQAI_COUNTRY, default U
 API requires): never amounts, dates, account names or anything else. A category is kept only when the
 service is highly confident; anything unclear stays in Other for you to sort.
 
-Results go to lookups.js next to index.html: {merchant key: {"c": category or null, "why": short reason}}.
+Results go to data/lookups.js: {merchant key: {"c": category or null, "why": short reason}}.
 Your own rules and one-off sorts in rules.js always win over a lookup, and you can change any looked-up
 transaction on the page as usual. Delete an entry from lookups.js (or the whole file) to have it looked up again.
 
-Setup (optional): put the key in triqai.key or anthropic.key in this folder (one line, nothing else), or set
+Setup (optional): put the key in keys/triqai.key or keys/anthropic.key (one line, nothing else), or set
 TRIQAI_API_KEY or ANTHROPIC_API_KEY. Without a key nothing is looked up and the dashboard works as before.
 Both key files are in .gitignore and the server never serves them.
 
 You can also run it by hand to see what's there:
-    py lookup_other.py --list
+    py scripts\\lookup_other.py --list
 Uses only the Python standard library.
 """
 import json
@@ -34,10 +34,10 @@ import urllib.error
 import urllib.request
 import uuid
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-LOOKUPS = os.path.join(HERE, "lookups.js")
-KEY_FILE = os.path.join(HERE, "anthropic.key")
-TRIQAI_KEY_FILE = os.path.join(HERE, "triqai.key")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the dashboard folder, one up from scripts
+LOOKUPS = os.path.join(ROOT, "data", "lookups.js")
+KEY_FILE = os.path.join(ROOT, "keys", "anthropic.key")
+TRIQAI_KEY_FILE = os.path.join(ROOT, "keys", "triqai.key")
 TRIQAI_API = "https://api.triqai.com/v1"
 TRIQAI_COUNTRY = os.environ.get("FIN_TRIQAI_COUNTRY", "US")
 # Payments to people carry their name, and no merchant lookup can sort them: never sent anywhere.
@@ -128,6 +128,7 @@ def load():
 
 
 def save(data):
+    os.makedirs(os.path.dirname(LOOKUPS), exist_ok=True)
     tmp = LOOKUPS + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         f.write(HEADER + "window.FIN_LOOKUP = " + json.dumps(dict(sorted(data.items())), indent=1, ensure_ascii=False) + ";\n")
@@ -308,7 +309,7 @@ def main():
             print(f"{k:32} {v.get('c') or '(left in Other)':14} {v.get('by') or '':22} {v.get('why', '')}")
         print(f"\n{sum(1 for v in data.values() if v.get('c'))} sorted, {sum(1 for v in data.values() if not v.get('c'))} left in Other.")
         names = provider_names()
-        print("Lookups are " + ("on, using " + " then ".join(names) + "." if names else "off: no triqai.key or anthropic.key."))
+        print("Lookups are " + ("on, using " + " then ".join(names) + "." if names else "off: no triqai.key or anthropic.key in the keys folder."))
         return
     print(__doc__)
 
