@@ -71,8 +71,7 @@ def transactions():
                 amt = float(t.get("amount"))
             except (TypeError, ValueError):
                 continue
-            # payments to people carry their name, and no merchant lookup can sort them
-            if desc and amt < 0 and not re.search(r"\b(venmo|zelle|cash app)\b", desc, re.I):
+            if desc and amt < 0 and not lo.PERSON_PAYMENT.search(desc):
                 yield t.get("id"), desc
 
 
@@ -112,17 +111,23 @@ def main():
     if "--limit" in sys.argv:
         limit = int(sys.argv[sys.argv.index("--limit") + 1])
     provs = lo.providers()
-    if not provs:
-        print("No lookup service is set up yet. Put a key in triqai.key and/or anthropic.key (see the README), then run this again.")
-        return 1
     try:
         with open(CACHE, encoding="utf-8") as f:
             cache = json.load(f)
     except (FileNotFoundError, ValueError):
         cache = {}
     items = pick(limit)
-    print(f"Comparing {', '.join(p[0] for p in provs)} on {len(items)} merchants...")
+    active = [p[0] for p in provs]
+    # a service without a key is never called, but its saved answers still go in the report
+    saved = [n for n in ("Triqai", "Claude") if n not in active and any(n + "|" + it["desc"] in cache for it in items)]
+    if not active and not saved:
+        print("No lookup service is set up yet. Put a key in triqai.key and/or anthropic.key (see the README), then run this again.")
+        return 1
+    print(f"Comparing {', '.join(active + [n + ' (saved answers)' for n in saved])} on {len(items)} merchants...")
     for i, it in enumerate(items, 1):
+        for name in saved:
+            if name + "|" + it["desc"] in cache:
+                it[name] = cache[name + "|" + it["desc"]]
         for name, fn, key in provs:
             ck = name + "|" + it["desc"]
             if ck not in cache:

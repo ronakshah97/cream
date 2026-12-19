@@ -40,6 +40,8 @@ KEY_FILE = os.path.join(HERE, "anthropic.key")
 TRIQAI_KEY_FILE = os.path.join(HERE, "triqai.key")
 TRIQAI_API = "https://api.triqai.com/v1"
 TRIQAI_COUNTRY = os.environ.get("FIN_TRIQAI_COUNTRY", "US")
+# Payments to people carry their name, and no merchant lookup can sort them: never sent anywhere.
+PERSON_PAYMENT = re.compile(r"\b(venmo|zelle|cash ?app|apple cash)\b", re.I)
 TRIQAI_MIN_CONFIDENCE = 80  # out of 100
 USER_AGENT = "spending-dashboard/1.0"  # Triqai's host refuses Python's default client name (403, error 1010)
 MODEL = os.environ.get("FIN_LOOKUP_MODEL", "claude-opus-5-5")
@@ -273,6 +275,8 @@ def run(items, log=print):
     done = 0
     for it in items:
         k = it["k"]
+        if PERSON_PAYMENT.search(it["desc"]) or PERSON_PAYMENT.search(k):
+            continue
         entry = load().get(k)
         if not needs_lookup(entry, [p[0] for p in provs]):
             continue
