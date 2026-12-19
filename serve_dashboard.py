@@ -8,9 +8,9 @@ It listens on port 8765 of this computer only (127.0.0.1), so nothing outside th
 Open it at http://cream:8765/ once the hosts-file line from setup_autostart.bat is in place,
 or at http://127.0.0.1:8765/ either way.
 It serves just index.html, balances.html, data.js, rules.js, balances.js and lookups.js. It never serves the SimpleFIN
-access file, the anthropic.key file or any other file in this folder. Uses only the Python standard library.
+access file, the triqai.key or anthropic.key files or any other file in this folder. Uses only the Python standard library.
 
-Optional web lookup: when anthropic.key (or ANTHROPIC_API_KEY) is set up, the page sends the merchant descriptions
+Optional web lookup: when triqai.key or anthropic.key is set up, the page sends the merchant descriptions
 of transactions still in Other to /api/lookup, and a background thread looks them up with lookup_other.py.
 
     --no-browser   start (or check) the server without opening a browser tab; used at Windows login.
@@ -73,7 +73,8 @@ def lookup_worker():
 def lookup_status():
     import lookup_other
     with LOOKUP_LOCK:
-        return {"on": bool(lookup_other.api_key()), "running": LOOKUP["running"], "pending": len(LOOKUP["queue"]),
+        names = lookup_other.provider_names()
+        return {"on": bool(names), "provider": " then ".join(names), "running": LOOKUP["running"], "pending": len(LOOKUP["queue"]),
                 "done": LOOKUP["done"], "error": LOOKUP["error"]}
 
 
@@ -81,7 +82,8 @@ def queue_lookups(items):
     import lookup_other
     if not isinstance(items, list) or len(items) > 1000:
         raise ValueError("items must be a list")
-    if not lookup_other.api_key():
+    names = lookup_other.provider_names()
+    if not names:
         return
     have = lookup_other.load()
     with LOOKUP_LOCK:
@@ -90,7 +92,7 @@ def queue_lookups(items):
             if not (isinstance(it, dict) and isinstance(it.get("k"), str) and isinstance(it.get("desc"), str)):
                 raise ValueError("each item needs text k and desc")
             k = it["k"].strip()[:80]
-            if k and k not in have and k not in queued:
+            if k and lookup_other.needs_lookup(have.get(k), names) and k not in queued:
                 LOOKUP["queue"].append({"k": k, "desc": it["desc"][:120]})
                 queued.add(k)
         LOOKUP["error"] = None

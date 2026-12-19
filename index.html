@@ -547,7 +547,7 @@ function allTx(){
   tx=tx.map(t=>{if(!t.refund||t.cat!='Other'||so[t.k])return t;const b=tx.find(x=>x.acct==t.acct&&x.amt<0&&x.desc==t.desc&&x.cat!='Other');return b?Object.assign({},t,{cat:b.cat}):t});
   // Optional web lookups (lookups.js): a merchant still in Other takes the category found for it. Your rules and sorts win.
   const L=window.FIN_LOOKUP&&typeof window.FIN_LOOKUP=='object'?window.FIN_LOOKUP:{};
-  tx=tx.map(t=>{if(t.cat!='Other'||t.ruled||so[t.k]||t.amt>0)return t;const e=L[lookKey(t.desc)];return e&&typeof e.c=='string'&&e.c&&e.c!='Other'?Object.assign({},t,{cat:e.c,looked:String(e.why||'web lookup')}):t});
+  tx=tx.map(t=>{if(t.cat!='Other'||t.ruled||so[t.k]||t.amt>0)return t;const e=L[lookKey(t.desc)];return e&&typeof e.c=='string'&&e.c&&e.c!='Other'?Object.assign({},t,{cat:e.c,looked:String(e.why||'web lookup')+(e.by?' (via '+e.by+')':'')}):t});
   return {tx,usingSample};
 }
 function say(t){$('msg').textContent=t}
@@ -643,7 +643,8 @@ const lookKey=d=>keyOf(d)||String(d).toLowerCase();
 let lookStat=null,lookAsked=new Set(),lookTimer=0;
 function lookupNote(n){
   const e=$('lookupnote'),s=lookStat;let t='';
-  if(s&&s.on){t=s.error?'Web lookup for Other is on but stopped ('+s.error+'). It tries again next time the page opens.':s.running?'Web lookup for Other is on and working: looking up '+(s.pending+1)+' merchant'+(s.pending?'s':'')+' on the web. Results appear here as they come in.':'Web lookup for Other is on.';
+  const via=s&&s.provider?' ('+s.provider+')':'';
+  if(s&&s.on){t=s.error?'Web lookup for Other'+via+' is on but stopped ('+s.error+'). It tries again next time the page opens.':s.running?'Web lookup for Other'+via+' is on and working: looking up '+(s.pending+1)+' merchant'+(s.pending?'s':'')+' on the web. Results appear here as they come in.':'Web lookup for Other'+via+' is on.';
     t+=' '+(n?n+' transaction'+(n==1?' was':'s were')+' sorted by it (marked "looked up" in the transactions list; change any of them as usual).':'Nothing has been sorted by it yet.')}
   else if(s)t='Web lookup for Other is off (no API key set up; see the README).'+(n?' '+n+' transaction'+(n==1?' still uses':'s still use')+' earlier lookup results, marked "looked up".':'');
   else if(n)t=n+' transaction'+(n==1?' was':'s were')+' sorted by web lookup (marked "looked up" in the transactions list).';
@@ -660,7 +661,7 @@ function renderLookup(tx){
   lookupNote(tx.filter(t=>t.looked).length);
   if(!SERVER||!lookStat||!lookStat.on)return;
   const L=window.FIN_LOOKUP||{},items=[];
-  for(const t of tx){if(t.cat!='Other'||t.amt>0||t.ruled)continue;const k=lookKey(t.desc);if(!k||L[k]||lookAsked.has(k))continue;lookAsked.add(k);items.push({k,desc:t.desc})}
+  for(const t of tx){if(t.cat!='Other'||t.amt>0||t.ruled)continue;const k=lookKey(t.desc);if(!k||(L[k]&&L[k].c)||lookAsked.has(k))continue;lookAsked.add(k);items.push({k,desc:t.desc})}
   if(!items.length)return;
   // Only the merchant description text goes to the server for lookup: never amounts, dates or accounts.
   fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}).then(r=>r.ok?r.json():null).then(j=>{if(j){lookStat=j;render();if(j.running){clearTimeout(lookTimer);lookTimer=setTimeout(pollLookup,4000)}}}).catch(()=>{});

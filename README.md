@@ -8,7 +8,8 @@ Everything runs on your own computer. `index.html` opens straight from the folde
 - `simplefin_pull.py`: optional. Pulls read-only transactions from SimpleFIN Bridge into `data.js`. Python 3, standard library only.
 - `import_statements.py`: optional. Adds older history from bank and card CSV exports into `data.js`, skipping anything already there (see "Adding older history").
 - `serve_dashboard.py` and the `.bat` files: optional. Run the dashboard in the background at http://cream:8765/ (see the last section).
-- `lookup_other.py`: optional. Looks up merchants still in Other on the web and sorts the clear ones (see "Optional: web lookup for Other").
+- `lookup_other.py`: optional. Looks up merchants still in Other with Triqai or Claude and sorts the clear ones (see "Optional: web lookup for Other").
+- `compare_lookups.py`: optional. Compares the two lookup services side by side.
 - `balances.html`: account balances page.
 - Your data files (`data.js`, `balances.js`, `rules.js`, `.simplefin_access` and logs) are created as you use it and are not in the repo. See "Files the dashboard creates" below.
 
@@ -33,7 +34,8 @@ These appear in the folder as you use it. They hold personal information, so the
 | `balances.js` | `simplefin_pull.py`, every run | One balance snapshot per day. |
 | `rules.js` | The dashboard, when you click Save rules (or automatically when it runs through the server) | Your category rules and one-off transaction sorts. |
 | `lookups.js` | The dashboard server, when web lookup is on (or a one-time pass by Claude) | Merchants looked up on the web and the category found for each. |
-| `anthropic.key` | You, if you turn on web lookup | Your Anthropic API key. Never commit or share it. |
+| `triqai.key`, `anthropic.key` | You, if you turn on web lookup | Your Triqai or Anthropic API key. Never commit or share them. |
+| `compare_report.html`, `compare_report.csv`, `compare_cache.json` | `compare_lookups.py` | The lookup comparison and its saved answers. |
 | `backups/` | `import_statements.py`, before each import | A copy of `data.js` from just before the import. |
 | `pull_log.txt` | `weekly_pull.bat` (the scheduled weekly pull) | Output of each scheduled pull. |
 | `server_log.txt` | `serve_dashboard.py` when running hidden | Server problems, if any. |
@@ -86,27 +88,44 @@ py import_statements.py --since 2026-01-01 "C:\Users\you\Downloads\data\file1.cs
 
 ## Optional: web lookup for Other
 
-An extra sorting step you can turn on. Merchants the rules can't place end up in Other. With web lookup on, the dashboard server asks Claude (Anthropic's API, with web search) what kind of business each one is, and sorts it only when the answer is clear. Anything unclear stays in Other for you. It covers every transaction in Other, including ones you add later from CSV imports, and each merchant is looked up only once.
+An extra sorting step you can turn on. Merchants the rules can't place end up in Other. With web lookup on, the dashboard server asks a lookup service what kind of business each one is, and sorts it only when the answer is clear. Anything unclear stays in Other for you. It covers every transaction in Other, including ones you add later from CSV imports, and each merchant is looked up once per service.
 
-**Without it** nothing changes: the page works exactly as before and no lookups happen. It only runs through the server (http://cream:8765/), not when `index.html` is opened straight from the folder.
+Two services work. Set up either one, or both:
 
-**What is sent.** Only the merchant description text (for example `SQ *EXAMPLE CAFE ANYTOWN`). Never amounts, dates, account names or anything else.
+| Service | What it is | Cost | Key file |
+| --- | --- | --- | --- |
+| Triqai (triqai.com) | A transaction enrichment API built for bank descriptions | Free plan: 100 lookups a month | `triqai.key` |
+| Claude (Anthropic API) | Claude searches the web for each merchant and judges the results | Roughly 3 to 8 cents per merchant | `anthropic.key` |
 
-**Cost.** Anthropic bills per use: roughly 3 to 8 cents per merchant (web searches plus model time). The first run over a year of history is a few dollars; after that, only new merchants are looked up. You can set a monthly spend limit in the Anthropic Console.
+With both, Triqai goes first, and Claude takes the merchants Triqai wasn't sure about.
+
+**Without a key** nothing changes: the page works exactly as before and no lookups happen. Lookups only run through the server (http://cream:8765/), not when `index.html` is opened straight from the folder.
+
+**What is sent.** Only the merchant description text (for example `SQ *EXAMPLE CAFE ANYTOWN`). Never amounts, dates, account names or anything else. Triqai's API also requires a country code and the word "expense", so it gets `US` (change it with a `FIN_TRIQAI_COUNTRY` environment variable). Triqai keeps a copy of each lookup in your Triqai account, so the dashboard deletes it right after reading the answer.
 
 **Turning it on.**
 
-1. Make an account at console.anthropic.com, add a payment method (and a spend limit if you like), and create an API key under API keys.
-2. In this folder, create a text file named `anthropic.key` and paste the key into it, alone on one line. In Notepad, choose "Save as type: All files" so it isn't saved as `anthropic.key.txt`. (Or set an `ANTHROPIC_API_KEY` environment variable instead.)
+1. Get a key:
+   - Triqai: sign up at triqai.com and copy your API key (it starts with `triq_`).
+   - Claude: make an account at console.anthropic.com, add a payment method (and a monthly spend limit if you like), and create an API key under API keys.
+2. In this folder, create a text file named `triqai.key` or `anthropic.key` and paste the key into it, alone on one line. In Notepad, choose "Save as type: All files" so it isn't saved as `triqai.key.txt`. (Environment variables `TRIQAI_API_KEY` or `ANTHROPIC_API_KEY` work too.)
 3. Restart the server: double-click `stop_dashboard.bat`, then `open_dashboard.bat`.
 
-`anthropic.key` is listed in `.gitignore`, so it never goes into the repo, and the server never serves it. Keep it private: anyone with the key can spend on your account.
+Both key files are listed in `.gitignore`, so they never go into the repo, and the server never serves them. Keep them private: anyone with a key can use your account.
 
-**On the page.** The "Still in Other" section says whether web lookup is on, off, or working on some merchants right now, and how many transactions it sorted. Those transactions say "looked up" next to their category in the transactions list (hover for what the business is). Change any of them the usual way: your rules and one-off sorts always win over a lookup.
+**On the page.** The "Still in Other" section says whether web lookup is on (and with which service), off, or working on some merchants right now, and how many transactions it sorted. Those transactions say "looked up" next to their category in the transactions list (hover for what the business is and which service found it). Change any of them the usual way: your rules and one-off sorts always win over a lookup.
 
-**Checking or redoing.** Run `py lookup_other.py --list` to see every merchant looked up and what it got. `lookups.js` is plain text: delete an entry (or the whole file) to have it looked up again next time the page opens.
+**Comparing the two services.** Before choosing, run this in the folder, with one or both keys in place:
 
-**Turning it off.** Delete `anthropic.key` and restart the server. Results already in `lookups.js` stay in use; delete that file too to drop them.
+```
+py compare_lookups.py
+```
+
+It looks up about 40 merchants with every service you have a key for: 20 you sorted yourself (the answer key), 10 from Claude's one-time pass, and 10 still in Other. It writes `compare_report.html` (open it in your browser) with each service's right, wrong and unsure counts and every answer side by side, plus `compare_report.csv`. It doesn't change your sorts or `lookups.js`, and running it again reuses earlier answers instead of looking them up again. It uses about 40 of Triqai's 100 free monthly lookups and about $2 to $3 of Claude. Use `--limit 20` for fewer. Run it before opening the dashboard with the new key, so the dashboard's own lookups don't use up Triqai's free lookups first.
+
+**Checking or redoing.** Run `py lookup_other.py --list` to see every merchant looked up, what it got, and which service found it. `lookups.js` is plain text: delete an entry (or the whole file) to have it looked up again next time the page opens.
+
+**Turning it off.** Delete the key file(s) and restart the server. Results already in `lookups.js` stay in use; delete that file too to drop them.
 
 ## Weekly automatic pulls (Windows)
 

@@ -3,6 +3,7 @@
 *.simplefin*
 .env
 anthropic.key
+triqai.key
 *.key
 *token*
 *secret*
@@ -12,6 +13,8 @@ data.js
 balances.js
 rules.js
 lookups.js
+compare_report.*
+compare_cache.json
 *.csv
 *.ofx
 *.qfx
