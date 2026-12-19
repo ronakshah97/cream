@@ -86,6 +86,10 @@ details li{margin-bottom:6px}
 details.txd{background:none;padding:0;margin:0;border-radius:0}
 details.txd>summary{list-style-position:outside;margin-left:20px}
 details.txd>summary h2{display:inline}
+.fold{border:0;background:none;padding:0;font:inherit;color:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}
+.foldt{display:inline list-item;list-style:disclosure-closed inside}.foldt::marker{font-size:16px}
+.fold[aria-expanded=true] .foldt{list-style-type:disclosure-open}
+.fold .small{font-weight:400;letter-spacing:normal;margin-left:6px}
 .plot{position:relative}
 #b-chart text{font:12px Manrope,system-ui,sans-serif;fill:var(--soft)}
 #bal .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:8px;font-size:13px;white-space:nowrap;transform:translate(-50%,-110%);display:none;font-variant-numeric:tabular-nums}
@@ -206,10 +210,12 @@ details.txd>summary h2{display:inline}
   </section>
 
   <section id="otherbox" hidden>
-    <h2>Still in Other</h2>
-    <p class="small">Your biggest uncategorized merchants. Pick a category and every transaction from that merchant moves with it.</p>
+    <h2><button class="fold" id="othertoggle" aria-expanded="true" aria-controls="otherbody"><span class="foldt">Still in Other</span> <span class="small" id="othercount"></span></button></h2>
     <p class="small" id="lookupnote" hidden></p>
+    <div id="otherbody">
+    <p class="small">Your biggest uncategorized merchants. Pick a category and every transaction from that merchant moves with it.</p>
     <div class="scroll"><table id="other"></table></div>
+    </div>
   </section>
 
   </div>
@@ -666,11 +672,16 @@ function renderLookup(tx){
   // Only the merchant description text goes to the server for lookup: never amounts, dates or accounts.
   fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}).then(r=>r.ok?r.json():null).then(j=>{if(j){lookStat=j;render();if(j.running){clearTimeout(lookTimer);lookTimer=setTimeout(pollLookup,4000)}}}).catch(()=>{});
 }
+// Still in Other folds away; the choice is kept in prefs.otherOpen (open unless you closed it).
+function showOther(){const o=prefs.otherOpen!==false;$('othertoggle').setAttribute('aria-expanded',o);$('otherbody').hidden=!o}
+$('othertoggle').onclick=()=>{prefs.otherOpen=prefs.otherOpen===false;save();showOther()};
 function renderOther(shown,months){
   const first=months[0]||'',g={};
   for(const t of shown){if(t.cat!='Other'||t.d.slice(0,7)<first)continue;const k=keyOf(t.desc)||t.desc.toLowerCase();const e=g[k]||(g[k]={k,v:0,n:0,ex:t.desc,ks:[],ds:[]});e.v-=t.amt;e.n++;e.ks.push(t.k);e.ds.push(t.d)}
-  const top=Object.values(g).sort((a,b)=>b.v-a.v).slice(0,15);otherKeys=top.map(e=>e.k);otherGroups=top;
+  const all=Object.values(g),top=all.sort((a,b)=>b.v-a.v).slice(0,15);otherKeys=top.map(e=>e.k);otherGroups=top;
   $('otherbox').hidden=!top.length;$('other').hidden=!top.length;
+  $('othercount').textContent=(all.length>top.length?'top '+top.length+' of '+all.length:top.length)+' merchant'+(all.length==1?'':'s');
+  showOther();
   $('other').innerHTML='<thead><tr><th>Merchant</th><th>Dates</th><th class="n">Total</th><th class="n">Times</th><th>Put in</th></tr></thead><tbody>'+top.map((e,i)=>'<tr><td title="'+esc(e.ex)+'">'+esc(e.ex)+'</td><td>'+esc(otherDates(e.ds))+'</td><td class="n">'+money(e.v)+'</td><td class="n">'+e.n+'</td><td><select data-o="'+i+'" aria-label="Category for '+esc(e.k)+'">'+catOptions('Other')+'</select></td></tr>').join('')+'</tbody>';
 }
 addEventListener('claude:export',e=>e.detail.setRows('#tx',lastList.map(t=>({Date:t.d,Description:t.desc,Category:t.cat,Account:t.acct,Amount:t.amt.toFixed(2)}))));
