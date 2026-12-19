@@ -198,7 +198,6 @@ details.txd>summary h2{display:inline}
   <section class="two">
     <div>
       <h2>Where the money went</h2>
-      <p class="small" id="catnote"></p>
       <div class="cats" id="cats"></div>
     </div>
     <div>
@@ -595,7 +594,6 @@ function render(){
   const CS=want?C.summarize(shown,[want]):S,cn=want?1:n,cout=want?(CS.by[want]||{out:0}).out:out;
   const cats=Object.entries(CS.cats).filter(([,v])=>v>0.5).sort((a,b)=>b[1]-a[1]);
   const top=cats.length?cats[0][1]:1;
-  $('catnote').textContent=(want?mlong(want):'Average month')+', following the month picked for Where each dollar goes. '+(cats.length?(want?cats[0][0]+' was the biggest, at '+money(cats[0][1])+'.':cats[0][0]+' is the biggest, at '+money(cats[0][1]/n)+' a month, averaged over the months shown.'):(want?'No spending in that month.':''));
   renderOther(shown,months);
   renderLookup(tx);
   $('cats').innerHTML=cats.map(([c,v])=>'<div class="cat"><span>'+esc(c)+'</span><div class="track"><div class="fill" style="width:'+(v/top*100).toFixed(1)+'%"></div></div><span>'+money(v/cn)+' <em>'+(cout>0?Math.round(v/cout*100):0)+'%</em></span></div>').join('');
